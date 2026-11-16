@@ -9,6 +9,7 @@ paperlink: https://openreview.net/pdf?id=hp4yOjhwTs
 arxiv: https://arxiv.org/abs/2503.16799
 posterlink: https://iclr.cc/virtual/2024/poster/18083
 bloglink: /blog/causal-curriculum.html
+code: https://github.com/CausalAILab/Causally-Aligned-Curriculum-Learning
 bibtex: |
   @inproceedings{li2024causally,
     title={Causally Aligned Curriculum Learning},
