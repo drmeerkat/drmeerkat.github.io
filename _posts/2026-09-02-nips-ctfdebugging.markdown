@@ -10,7 +10,7 @@ video: https://recorder-v3.slideslive.com/?share=115356&s=b391c67e-4d2c-4918-801
 posterlink: https://neurips.cc/media/PosterPDFs/NeurIPS%202026/155458.png?t=1794637981.3780007
 # https://openreview.net/forum?id=5SUeNVcFWj#discussion
 clink: https://nips.cc/
-# arxiv: https://arxiv.org/abs/2607.17003
+arxiv: https://arxiv.org/abs/2611.35226
 # bloglink: /blog/causal-curriculum.html
 bibtex: |
   @inproceedings{li2026ctfdebug,
