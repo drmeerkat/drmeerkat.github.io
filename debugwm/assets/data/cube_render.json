@@ -1,0 +1,446 @@
+{
+ "block_steps": 5,
+ "n_blocks": 10,
+ "video_timing": {
+  "fps": 24,
+  "hold_per_block": 14,
+  "crossfade": 4,
+  "final_hold": 36,
+  "inj_hold": 30
+ },
+ "decoding": "nearest real frame (L2 in LeWM latent space) among 1000 expert-pool frames + the episode's 51 real frames; the episode's own nearest frame is shown when it is within 10% of the nearest (near_tie_steps lists the steps where that changed the frame)",
+ "gate": 10.0,
+ "ep26": {
+  "real_cost": 424.1,
+  "wm_cost": 41.58,
+  "fix_cost": 418.23,
+  "pe_cost": 292.5,
+  "fix_block": 7,
+  "fix_step": 35,
+  "pe_block": 0,
+  "pe_step": 0,
+  "near_tie_steps": {
+   "wm": [
+    5
+   ],
+   "fix": [
+    5,
+    50
+   ],
+   "pe": [
+    50
+   ]
+  },
+  "cost_curve": {
+   "steps": [
+    0,
+    5,
+    10,
+    15,
+    20,
+    25,
+    30,
+    35,
+    40,
+    45,
+    50
+   ],
+   "real": [
+    370.97,
+    367.34,
+    392.81,
+    394.98,
+    287.69,
+    368.49,
+    293.16,
+    255.81,
+    424.06,
+    418.25,
+    424.1
+   ],
+   "wm": [
+    370.97,
+    317.03,
+    316.74,
+    314.25,
+    306.51,
+    132.97,
+    162.94,
+    212.04,
+    205.93,
+    239.61,
+    41.61
+   ],
+   "wm_sim": [
+    370.97,
+    317.03,
+    316.74,
+    314.25,
+    306.51,
+    132.97,
+    162.94,
+    212.03,
+    205.93,
+    239.6,
+    41.58
+   ],
+   "fix": [
+    370.97,
+    317.03,
+    316.74,
+    314.25,
+    306.51,
+    132.97,
+    162.94,
+    255.81,
+    424.06,
+    417.23,
+    418.23
+   ],
+   "pe": [
+    370.97,
+    367.34,
+    372.24,
+    367.46,
+    358.49,
+    252.98,
+    239.05,
+    200.79,
+    197.94,
+    309.62,
+    292.5
+   ]
+  },
+  "strips": {
+   "real": "assets/cube/ep26_real.jpg",
+   "wm": "assets/cube/ep26_wm.jpg",
+   "fix": "assets/cube/ep26_fix.jpg",
+   "pe": "assets/cube/ep26_pe.jpg"
+  },
+  "real_full": {
+   "video": "assets/cube/ep26_real_full.mp4",
+   "strip": "assets/cube/ep26_real_full.jpg",
+   "n_frames": 51,
+   "fps": 24,
+   "frames_per_step": 3,
+   "final_hold": 36
+  }
+ },
+ "examples": [
+  {
+   "idx": "26",
+   "real_cost": 424.1,
+   "wm_cost": 41.58,
+   "wm_cost_decoded_rollout": 41.61,
+   "kmin_abs": 1,
+   "repaired_blocks": [
+    7
+   ],
+   "repaired_steps": [
+    35
+   ],
+   "fix_cost": 418.23,
+   "video": "assets/cube/ep26_triptych.mp4",
+   "poster": "assets/cube/ep26_triptych.jpg",
+   "near_tie_steps": {
+    "wm": [
+     5
+    ],
+    "fix": [
+     5,
+     50
+    ]
+   },
+   "panels": [
+    "world model (imagined, nearest real frame)",
+    "real",
+    "repaired (top-kmin |phi| injected)"
+   ]
+  },
+  {
+   "idx": "21",
+   "real_cost": 347.54,
+   "wm_cost": 7.42,
+   "wm_cost_decoded_rollout": 7.42,
+   "kmin_abs": 2,
+   "repaired_blocks": [
+    0,
+    1
+   ],
+   "repaired_steps": [
+    0,
+    5
+   ],
+   "fix_cost": 335.54,
+   "video": "assets/cube/ep21_triptych.mp4",
+   "poster": "assets/cube/ep21_triptych.jpg",
+   "near_tie_steps": {
+    "wm": [],
+    "fix": []
+   },
+   "panels": [
+    "world model (imagined, nearest real frame)",
+    "real",
+    "repaired (top-kmin |phi| injected)"
+   ]
+  },
+  {
+   "idx": "27",
+   "real_cost": 295.57,
+   "wm_cost": 195.28,
+   "wm_cost_decoded_rollout": 195.28,
+   "kmin_abs": 3,
+   "repaired_blocks": [
+    7,
+    6,
+    0
+   ],
+   "repaired_steps": [
+    35,
+    30,
+    0
+   ],
+   "fix_cost": 292.62,
+   "video": "assets/cube/ep27_triptych.mp4",
+   "poster": "assets/cube/ep27_triptych.jpg",
+   "near_tie_steps": {
+    "wm": [],
+    "fix": []
+   },
+   "panels": [
+    "world model (imagined, nearest real frame)",
+    "real",
+    "repaired (top-kmin |phi| injected)"
+   ]
+  },
+  {
+   "idx": "7",
+   "real_cost": 275.86,
+   "wm_cost": 223.13,
+   "wm_cost_decoded_rollout": 223.13,
+   "kmin_abs": 4,
+   "repaired_blocks": [
+    6,
+    0,
+    5,
+    7
+   ],
+   "repaired_steps": [
+    30,
+    0,
+    25,
+    35
+   ],
+   "fix_cost": 275.3,
+   "video": "assets/cube/ep7_triptych.mp4",
+   "poster": "assets/cube/ep7_triptych.jpg",
+   "near_tie_steps": {
+    "wm": [],
+    "fix": []
+   },
+   "panels": [
+    "world model (imagined, nearest real frame)",
+    "real",
+    "repaired (top-kmin |phi| injected)"
+   ]
+  },
+  {
+   "idx": "12",
+   "real_cost": 305.18,
+   "wm_cost": 253.21,
+   "wm_cost_decoded_rollout": 253.2,
+   "kmin_abs": 5,
+   "repaired_blocks": [
+    2,
+    8,
+    0,
+    9,
+    7
+   ],
+   "repaired_steps": [
+    10,
+    40,
+    0,
+    45,
+    35
+   ],
+   "fix_cost": 305.18,
+   "video": "assets/cube/ep12_triptych.mp4",
+   "poster": "assets/cube/ep12_triptych.jpg",
+   "near_tie_steps": {
+    "wm": [
+     45,
+     50
+    ],
+    "fix": []
+   },
+   "panels": [
+    "world model (imagined, nearest real frame)",
+    "real",
+    "repaired (top-kmin |phi| injected)"
+   ]
+  },
+  {
+   "idx": "29",
+   "real_cost": 142.51,
+   "wm_cost": 178.17,
+   "wm_cost_decoded_rollout": 178.16,
+   "kmin_abs": 3,
+   "repaired_blocks": [
+    2,
+    0,
+    7
+   ],
+   "repaired_steps": [
+    10,
+    0,
+    35
+   ],
+   "fix_cost": 140.92,
+   "video": "assets/cube/ep29_triptych.mp4",
+   "poster": "assets/cube/ep29_triptych.jpg",
+   "near_tie_steps": {
+    "wm": [
+     40,
+     50
+    ],
+    "fix": []
+   },
+   "panels": [
+    "world model (imagined, nearest real frame)",
+    "real",
+    "repaired (top-kmin |phi| injected)"
+   ]
+  },
+  {
+   "idx": "x0.0",
+   "real_cost": 378.72,
+   "wm_cost": 258.94,
+   "wm_cost_decoded_rollout": 258.97,
+   "kmin_abs": 1,
+   "repaired_blocks": [
+    6
+   ],
+   "repaired_steps": [
+    30
+   ],
+   "fix_cost": 371.86,
+   "video": "assets/cube/epx0_0_triptych.mp4",
+   "poster": "assets/cube/epx0_0_triptych.jpg",
+   "near_tie_steps": {
+    "wm": [
+     15
+    ],
+    "fix": [
+     15
+    ]
+   },
+   "panels": [
+    "world model (imagined, nearest real frame)",
+    "real",
+    "repaired (top-kmin |phi| injected)"
+   ]
+  },
+  {
+   "idx": "x0.7",
+   "real_cost": 153.5,
+   "wm_cost": 138.25,
+   "wm_cost_decoded_rollout": 138.27,
+   "kmin_abs": 4,
+   "repaired_blocks": [
+    7,
+    0,
+    8,
+    9
+   ],
+   "repaired_steps": [
+    35,
+    0,
+    40,
+    45
+   ],
+   "fix_cost": 153.5,
+   "video": "assets/cube/epx0_7_triptych.mp4",
+   "poster": "assets/cube/epx0_7_triptych.jpg",
+   "near_tie_steps": {
+    "wm": [
+     5
+    ],
+    "fix": []
+   },
+   "panels": [
+    "world model (imagined, nearest real frame)",
+    "real",
+    "repaired (top-kmin |phi| injected)"
+   ]
+  },
+  {
+   "idx": "x1.4",
+   "real_cost": 392.11,
+   "wm_cost": 248.72,
+   "wm_cost_decoded_rollout": 248.72,
+   "kmin_abs": 5,
+   "repaired_blocks": [
+    4,
+    2,
+    9,
+    0,
+    7
+   ],
+   "repaired_steps": [
+    20,
+    10,
+    45,
+    0,
+    35
+   ],
+   "fix_cost": 392.11,
+   "video": "assets/cube/epx1_4_triptych.mp4",
+   "poster": "assets/cube/epx1_4_triptych.jpg",
+   "near_tie_steps": {
+    "wm": [
+     25
+    ],
+    "fix": []
+   },
+   "panels": [
+    "world model (imagined, nearest real frame)",
+    "real",
+    "repaired (top-kmin |phi| injected)"
+   ]
+  },
+  {
+   "idx": "x4.0",
+   "real_cost": 353.04,
+   "wm_cost": 275.67,
+   "wm_cost_decoded_rollout": 275.67,
+   "kmin_abs": 5,
+   "repaired_blocks": [
+    6,
+    0,
+    5,
+    7,
+    9
+   ],
+   "repaired_steps": [
+    30,
+    0,
+    25,
+    35,
+    45
+   ],
+   "fix_cost": 353.04,
+   "video": "assets/cube/epx4_0_triptych.mp4",
+   "poster": "assets/cube/epx4_0_triptych.jpg",
+   "near_tie_steps": {
+    "wm": [],
+    "fix": []
+   },
+   "panels": [
+    "world model (imagined, nearest real frame)",
+    "real",
+    "repaired (top-kmin |phi| injected)"
+   ]
+  }
+ ]
+}

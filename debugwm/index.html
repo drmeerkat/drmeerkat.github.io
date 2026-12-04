@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Counterfactual Debugging the World Model Transfer Gap</title>
+  <meta name="description" content="Which world-model errors make a policy fail in the real world? Only a few pivotal errors do, and they start as small drifts that pixel or latent prediction error can't capture. Counterfactual debugging attributes the world-model transfer gap to individual time steps with counterfactual Shapley values, and Recursive-φ computes them at scale. Shown on DIAMOND (Atari Pong), LeWM (OGBench Cube) and SuperMimic (Unitree G1 humanoid)." />
+  <meta name="theme-color" content="#ffffff" />
+  <meta property="og:title" content="Counterfactual Debugging the World Model Transfer Gap" />
+  <meta property="og:description" content="Find the few pivotal errors behind a world model's transfer gap, which pixel or latent prediction error can't capture — on real learned world models." />
+  <meta property="og:image" content="https://mingxuan.me/debugwm/assets/humanoid/fallgetup_triptych.jpg" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b0b0b'/%3E%3Ctext x='32' y='44' font-family='Georgia,serif' font-size='38' text-anchor='middle' fill='%23f5f4ef'%3E%CF%86%3C/text%3E%3C/svg%3E" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="static/css/style.css" />
+  <script>
+    /* A refresh starts at the top, even after following a link such as #bibtex. Opening a link to a section still goes to that section. */
+    (function () {
+      history.scrollRestoration = "manual";           // browsers read this when the page was loaded, so set it on every load
+      var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+      if (!nav || nav.type !== "reload") return;
+      if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+    })();
+  </script>
+  <script defer src="static/js/viz.js"></script>
+  <script defer src="static/js/main.js"></script>
+</head>
+<body>
+<div class="page">
+
+  <main>
+  <div class="prose">
+    <h1 class="title">Counterfactual Debugging the World&nbsp;Model Transfer&nbsp;Gap</h1>
+    <dl class="meta">
+      <dt>Authors</dt>
+      <dd><a href="https://mingxuan.me" target="_blank" rel="noopener">Mingxuan Li</a><sup>1*</sup>, <a href="https://scholar.google.com/citations?user=BAZQ1cgAAAAJ&amp;hl=en" target="_blank" rel="noopener">Kai-Zhan Lee</a><sup>1*</sup>, <a href="https://www.michaeldennis.ai/" target="_blank" rel="noopener">Michael Dennis</a><sup>2</sup>, <a href="https://causalai.net/" target="_blank" rel="noopener">Elias Bareinboim</a><sup>1</sup></dd>
+      <dt>Affiliations</dt>
+      <dd><sup>1</sup>Columbia University · <sup>2</sup>Google DeepMind · <sup>*</sup>equal contribution</dd>
+      <dt>Venue</dt>
+      <dd>NeurIPS 2026</dd>
+    </dl>
+
+    <div class="buttons">
+      <a class="btn" href="https://openreview.net/forum?id=5SUeNVcFWj" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>
+        Paper</a>
+      <a class="btn" href="#" target="_blank" rel="noopener" aria-disabled="true" title="Code coming soon">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
+        Code (coming soon)</a>
+      <a class="btn" href="#bibtex">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 8h10M7 12h10M7 16h6"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+        BibTeX</a>
+    </div>
+  </div>
+
+  <figure class="figure wide" id="hero">
+    <div class="hero-bar">
+      <div class="seg" role="group" aria-label="Which learned world model">
+        <button type="button" data-hero="humanoid" aria-pressed="true">SuperMimic<span class="seg-ext"> · G1 humanoid</span></button>
+        <button type="button" data-hero="driving" aria-pressed="false">OmniDreams<span class="seg-ext"> · Driving</span></button>
+        <button type="button" data-hero="pong" aria-pressed="false">DIAMOND<span class="seg-ext"> · Atari Pong</span></button>
+        <button type="button" data-hero="cube" aria-pressed="false">LeWM<span class="seg-ext"> · OGBench Cube</span></button>
+      </div>
+    </div>
+    <div class="media">
+      <div class="panel-labels hero-labels">
+        <div><span class="lbl"><i class="key wm"></i><span data-name="wm">World model imagines</span></span><span class="score-chip" data-score="wm">return 0.00</span></div>
+        <div><span class="lbl"><i class="key real"></i><span data-name="real">Real simulator</span></span><span class="score-chip" data-score="real">return 0.00</span></div>
+        <div><span class="lbl"><i class="key fix"></i><span data-name="fix">Fix by our algorithm at 6 chunks</span></span><span class="score-chip" data-score="fix">return 0.00</span></div>
+      </div>
+      <video id="hero-video" muted loop playsinline preload="auto"
+             poster="assets/humanoid/fallgetup_triptych.jpg" aria-label="Three synchronised rollouts: the learned world model imagining on its own, the real environment, and the world model with real transitions injected.">
+        <source src="assets/humanoid/fallgetup_triptych.mp4" type="video/mp4" />
+      </video>
+      <div class="panel-labels hero-labels said" data-hero-said hidden aria-label="Alpamayo's reasoning at its latest decision, under each panel">
+        <div data-r="wm"></div><div data-r="real"></div><div data-r="fix"></div>
+      </div>
+    </div>
+    <figcaption class="caption wide-cap" data-hero-cap="humanoid"><strong>The robot stands up in world model but not in real.</strong> A humanoid policy trained by SuperMimic is evaluated in this 30 s clip of a fall-and-get-up sequence. In the real simulator (middle) the robot tips over as it tries to stand, at 15 s, and the episode ends. Inside the world model (left) it stands up and keeps tracking, promising a return of 0.78 against the real 0.39. Fixing the 6 chunks detected by our algorithm to the 94 chunks world model rollout (right) steers the prediction back to align with real. A highlight and a short pause mark those pivotal errors.</figcaption>
+    <figcaption class="caption wide-cap" data-hero-cap="driving" hidden><strong>A red light that turns green only in imagination.</strong> In the real simulator (middle) the light stays red until 5.5 s and the car controlled by Alpamayo 1.5, a VLA driving policy, waits. Inside the OmniDreams video world model (left) the red washes out and the light is green by 2 s, Alpamayo immediately directs the car to roll 5.85 m toward the junction. Fixing the 1.05–1.85 s frames (right column) detected by our algorithm keeps the car waiting. A highlight and a short pause mark that pivotal error.</figcaption>
+    <figcaption class="caption wide-cap" data-hero-cap="pong" hidden><strong>A hallucinated win.</strong> The same agent plays 100 steps of Pong inside the pretrained DIAMOND diffusion world model (left) and in the real game (middle). At t = 66 DIAMOND lets the ball slip past the opponent and awards the agent a point the real game never gives. Fixing the transition at one top-ranked step (t = 61, right) detected by our algorithm and letting the model imagine everything else restores the real score. A highlight and a short pause mark the injection.</figcaption>
+    <figcaption class="caption wide-cap" data-hero-cap="cube" hidden><strong>A successful grasp that only exists in imagination.</strong> LeWM plans a 50-step cube manipulation. In the real simulator (middle) the gripper lets go of the cube early; LeWM's imagined rollout (left, nearest real frames to its latents) ends near the goal, with goal cost 42 against the real 424. Fixing the one 5-step block detected by our algorithm (step 35, right) moves LeWM's plan cost back to 418. A highlight and a short pause mark the injection.</figcaption>
+  </figure>
+
+  <div class="prose">
+    <div class="tldr">
+      <p class="kicker">TL;DR</p>
+      <p>Every world model is wrong somewhere, but only a few of its errors make an agent that looks good in the model fail in the real world. We call them <strong>pivotal errors</strong>.</p>
+      <p>We show that pivotal errors start as small drifts that look harmless, then grow as the model builds on its own predictions. Pixel or latent prediction error, the most common metric, can't capture them.</p>
+      <p>We find pivotal errors by asking how much of the <strong>transfer gap</strong>, between how well the model said the agent would do and how well it did in deployment, would close had each step followed the real world. That is the step's <a href="https://arxiv.org/abs/2607.16999" target="_blank" rel="noopener"><strong>counterfactual Shapley value</strong></a> (from our RLJ 2026 paper). Our algorithm <strong>Recursive-φ</strong> computes these values efficiently and scales to <strong>1 million</strong> steps.</p>
+    </div>
+  </div>
+
+  <section class="block" id="intuition">
+    <div class="prose">
+      <p class="kicker">01 · Intuition</p>
+      <h2 class="sec">Not every world-model error matters</h2>
+      <p>Every learned world model is wrong somewhere. It may blur a background, misplace an object by a few pixels, or mispredict the movement of the agent that cascades into task failures. Standard frame-by-frame visual/latent diffs could flag all such discrepancies. But what an agent needs is narrower: <strong>which world model's errors cause the policy to underperform in the real world?</strong></p>
+      <p>We use a controlled example to contextualize this question. A world model trained PPO agent scores the full 21 points in Pong, but only 15 in a "real" Pong whose screen randomly blacks out. There are 15 blackouts in this episode, and they look equally bad in pixel prediction errors. However, only two of them, at t = 536 and t = 1311, are pivotal errors that cost points. Both come right before the ball reaches the agent's paddle, and the first loss only shows on the scoreboard 64 steps after its pivotal frame.</p>
+    </div>
+    <figure class="figure prose">
+      <a class="figlink" href="assets/sim2sim/teaser_cumreward.png" target="_blank" rel="noopener" title="Open full size"><img class="paper-fig" src="assets/sim2sim/teaser_cumreward.png" alt="Cumulative reward of the PPO agent over about 1650 Pong steps: the world-model rollout climbs to 21 while the real rollout with blackouts reaches 15; the blackout steps are marked along the time axis." loading="lazy" width="2000" height="1024" /></a>
+      <figcaption class="caption"><strong>Which blackouts should be blamed?</strong> The agent scores 21 in the world model but 15 in the real world, whose 15 blackouts are marked along the time axis (paper, Fig. 1).</figcaption>
+    </figure>
+    <figure class="figure prose">
+      <a class="figlink" href="assets/sim2sim/intuitive_exp.png" target="_blank" rel="noopener" title="Open full size"><img class="paper-fig" src="assets/sim2sim/intuitive_exp.png" alt="Pong frames from the world model (top) and the real world (bottom). Left, t = 535 to 537: the real screen blacks out at t = 536 as the ball heads toward the agent's green paddle, a critical blackout. Right, t = 1452 to 1454: a blackout at t = 1453 while the ball moves away from the paddle, a non-critical blackout." loading="lazy" width="1874" height="882" /></a>
+      <figcaption class="caption"><strong>Only blackouts right before the ball reaches the agent's paddle (green) matter.</strong> In this episode two blackouts, like the one at t = 536 (left), are pivotal and cost points that are lost more than 50 steps later. Blackouts like the one at t = 1453 (right), with the ball moving away, change nothing. Yet the world model's prediction error spikes on every blackout.</figcaption>
+    </figure>
+
+  </section>
+
+  <hr class="divider" />
+
+  <section class="block" id="method">
+    <div class="prose">
+      <p class="kicker">02 · Method</p>
+      <h2 class="sec">Debugging the Transfer Gap Counterfactually</h2>
+      <p>Let a policy trained in the world model <span>$\mathcal M_{\text{wm}}$</span> act in the real environment <span>$\mathcal M_{\text{env}}$</span>, producing a trajectory <span>$\tau$</span>. The <strong>world-model transfer gap</strong> is the difference between the real return and the one the model promised:</p>
+      <div class="eq">$$\Delta(\mathcal M_{\text{env}},\mathcal M_{\text{wm}}) \;=\; Y^{\tau}_{\mathcal M_{\text{env}}} \;-\; \mathbb E^{\pi}_{\mathcal M_{\text{wm}}}[Y].$$</div>
+
+      <p>Intuitively, a world model error is pivotal only if the transfer gap would be smaller had that step been from the real world. We ground this intuition by using Counterfactual Shapley Values (φ-values) to attribute the transfer gap to each time step. </p>
+      <p>φ-values can be calculated as follows:</p>
+      <div class="steps">
+        <div class="step"><div class="num">1</div><div><h4>Choose a coalition of steps and rollout counterfactually</h4><p>A mask <span>$\mathbf z\in\{0,1\}^T$</span> picks which steps run the world model (<span>$z_t=1$</span>). All other steps keep the transition observed in real world trajectory <span>$\tau$</span> while the rollout stays on <span>$\tau$</span>; once it leaves <span>$\tau$</span>, later steps are generated by the world model too.</p></div></div>
+        <div class="step"><div class="num">2</div><div><h4>Score the counterfactual rollout</h4><p>The coalition's value is the return difference <span>$f(\mathbf z)=Y^{\tau}_{\mathcal M_{\text{env}}}-Y_{\sigma_{\mathbf z}}$</span> between real trajectory rewards and the counterfactual rollout rewards. The empty coalition reproduces the real rollout and the full coalition gives the world-model rollout.</p></div></div>
+        <div class="step"><div class="num">3</div><div><h4>Split the gap fairly</h4><p>Counterfactual Shapley values average each step's marginal effect over coalitions. By efficiency, exact values add up to the gap, so each <span>$\varphi_t$</span> is that step's share of it.</p></div></div>
+      </div>
+
+      <div class="eq">$$\varphi_t \;=\; \sum_{\mathbf z\in\{0,1\}^T}\kappa_t(\mathbf z)\,f(\mathbf z)$$</div>
+      <div class="eq">$$\sum_{t=1}^{T}\varphi_t \;=\; \Delta(\mathcal M_{\text{env}},\mathcal M_{\text{wm}})$$</div>
+      <p>κ<sub>t</sub> is the Shapley kernel weight. See paper Sec. 3.1 for details. </p>
+
+      <div id="hybrid-diagram" class="chart-card"><div class="viz"></div></div>
+      <p class="caption"><strong>How to collect a counterfactual rollout.</strong> The coalition mask chooses, step by step, between the observed real transition and the world model's prediction. If a world-model step takes the rollout off τ, the following steps are generated by the world model as well. Counterfactual rollouts never reset or query the real environment.</p>
+      <p><strong>Remark.</strong> φ-values are different from eligibility traces in that a trace weighs a step by its distance from a TD error, (γλ)<sup>t′−t</sup>, in a single environment. φ<sub>t</sub> asks how the return would change if step t ran the world model's mechanism instead of the real one.</p>
+
+      <h3 class="sub"><span class="n">2.1</span>Recursive-φ: coarse to fine</h3>
+      <p>Exact Counterfactual Shapley Values over <em>T</em> time steps need <span>$2^T$</span> rollouts, and sampled estimates are high variance at long horizons. But pivotal errors are usually <strong>sparse</strong>: today's world models are accurate enough that only a few errors drive the transfer gap.</p>
+      <p>
+        Recursive-φ builds upon this observation. It starts by splitting the steps into a few large blocks, computes block-level φ, discards blocks whose per-step attribution is below a threshold ε, and splits the survivors again recursively. When the number of active blocks is small, it enumerates every coalition exactly.
+      </p>
+      <p>Below, the algorithm runs live on a toy version of the blackout Pong example in Fig. 1: in a 1860-steps episode, only two blackouts are pivotal errors (t=536, 1311).</p>
+    </div>
+
+    <div class="figure prose">
+      <div class="rdemo" id="rdemo">
+        <div class="controls-light">
+          <button class="ctl-l" data-act="play" type="button" aria-pressed="false">▶ Run</button>
+          <button class="ctl-l" data-act="step" type="button">Next round</button>
+          <button class="ctl-l" data-act="reset" type="button">Reset</button>
+          <label class="sel">split B
+            <select data-act="B" aria-label="Split factor B"><option value="2" selected>2</option><option value="4">4</option><option value="8">8</option></select>
+          </label>
+          <span class="readout" aria-live="polite"></span>
+        </div>
+        <div class="rdemo-svg"></div>
+      </div>
+      <p class="caption">Blue blocks are still active, with shade proportional to their per-step |Φ|. Grey blocks were pruned, and every step in them gets φ = 0. The coalition count per round is <span class="nowrap">2<sup>n</sup></span> rollouts for <em>n</em> active blocks when enumerated exactly.</p>
+    </div>
+
+    <div class="prose">
+      <div class="disclosures">
+      <details class="disclosure">
+        <summary>Show the algorithm</summary>
+        <div class="inner">
+          <div class="algo">
+            <div class="cap"><b>Algorithm 1</b>&nbsp; Recursive-φ</div>
+            <div class="req"><span class="kw">Input:</span> trajectory τ (length T), policy π, world model $\mathcal M_{\text{wm}}$, budget M, split B, threshold ε &nbsp;·&nbsp; <span class="kw">Output:</span> per-step attributions <span class="sym">φ̂</span><sub>1:T</sub></div>
+            <ol>
+              <li><span class="sym">φ̂</span><sub>1:T</sub> ← 0; mark all steps active</li>
+              <li><span class="kw">for</span> r = 0, 1, …, ⌈log<sub>B</sub> T⌉ − 1 <span class="kw">do</span></li>
+              <li>&emsp;partition {1,…,T} into min(B<sup>r+1</sup>, T) contiguous blocks</li>
+              <li>&emsp;$\mathcal A$ ← blocks containing at least one active step</li>
+              <li>&emsp;estimate block values $\{\Phi_j\}_{j\in\mathcal A}$ over counterfactual rollouts <span class="cm">// exact if $2^{|\mathcal A|}\le M$, else sampled</span></li>
+              <li>&emsp;<span class="sym">φ̂</span><sub>t</sub> ← $\Phi_j/|\mathcal B_j|$ for $t\in\mathcal B_j$, $j\in\mathcal A$</li>
+              <li>&emsp;deactivate block j if $|\Phi_j|/|\mathcal B_j|<\varepsilon$ <span class="cm">// its steps keep <span class="sym">φ̂</span> = 0</span></li>
+              <li><span class="kw">return</span> <span class="sym">φ̂</span><sub>1:T</sub></li>
+            </ol>
+          </div>
+          <p style="margin-top:1rem">With K pivotal errors, aggressive pruning shrinks the game from T players to O(K) within a few rounds. The total cost is <span>$O(2^K\log_B T)$</span> counterfactual rollouts instead of <span>$O(2^T)$</span>. </p>
+        </div>
+      </details>
+
+      <details class="disclosure">
+        <summary>What the theory guarantees</summary>
+        <div class="inner">
+          <p>A causal attribution of the transfer gap should satisfy four desiderata:</p>
+          <ul>
+            <li><strong>D1 Causal admissibility</strong>: steps that do not cause the gap get zero credit.</li>
+            <li><strong>D2 Causal power</strong>: steps that cause the gap get non-zero credit.</li>
+            <li><strong>D3 Causal normality</strong>: steps more likely to affect the outcome get more credit.</li>
+            <li><strong>D4 Causal effect scaling</strong>: steps that affect the outcome more get more credit.</li>
+          </ul>
+          <p><strong>Theorem 1.</strong> φ-values satisfy all four.</p>
+          <p><strong>Theorem 2 (informal).</strong> Assume pivotal errors are sparse (at most K steps with effect ≥ δ), interactions within a block are bounded (η ≪ δ), and pivotal errors share a sign, i.e. errors compound rather than cancel. Then, for a small enough ε and with high probability, Recursive-φ loses no pivotal error, isolates all K of them in log<sub>B</sub> T rounds, and recovers their attributions up to bounded error while zeroing out the rest.</p>
+        </div>
+      </details>
+      </div>
+    </div>
+  </section>
+
+  <hr class="divider" />
+
+  <section class="block" id="learned">
+    <div class="prose">
+      <p class="kicker">03 · Evaluations in the wild</p>
+      <h2 class="sec">Debugging Learned World Models</h2>
+      <p>We apply Recursive-φ to four pretrained neural world models with simulator as the real world:</p>
+      <ul>
+        <li><strong>SuperMimic</strong> (<a href="https://arxiv.org/abs/2610.28480" target="_blank" rel="noopener">Liao et al., 2026</a>), a state-space world model of a Unitree G1 humanoid that trains a motion-tracking policy by backpropagating through imagined rollouts. We use <a href="https://github.com/Frank-ZY-Dou/ndm-gym" target="_blank" rel="noopener">NDM Gym</a>'s reimplementation and published checkpoints. </li>
+        <li><strong>OmniDreams</strong> (<a href="https://research.nvidia.com/labs/sil/projects/omnidreams-blog/" target="_blank" rel="noopener">NVIDIA, 2026</a>), a video world model of driving scenes that <a href="https://github.com/NVlabs/alpasim" target="_blank" rel="noopener">AlpaSim</a> can run in place of its NuRec reconstruction. The policy is <a href="https://huggingface.co/nvidia/Alpamayo-1.5-10B" target="_blank" rel="noopener">Alpamayo 1.5</a>, a 10B vision-language-action model that explains each decision in words.</li>
+        <li><strong>DIAMOND</strong> (<a href="https://arxiv.org/abs/2405.12399" target="_blank" rel="noopener">Alonso et al., 2024</a>), a diffusion world model of Atari Pong (64×64 frames), with its own reward model and actor-critic.</li>
+        <li><strong>LeWM</strong> (<a href="https://arxiv.org/abs/2603.19312" target="_blank" rel="noopener">Maes et al., 2026</a>), a JEPA world model that plans in latent space on OGBench Cube. LeWM predicts latents without pixels so we show each imagined latent as its nearest real frame.</li>
+      </ul>
+
+    </div>
+
+    <div class="prose">
+      <h3 class="sub" id="humanoid-case-h"><span class="n">3.1</span>Case study: SuperMimic's world model stands up when the robot can't</h3>
+
+      <p>Below shows a 30 s of a fall-and-get-up clip. The robot is sitting on the floor and starts to rise at about 14.6 s, and up to then the real and imagined rollouts have earned about the same return. In the simulator it tips over backwards at 15 s and the episode ends while inside the world model the same policy stands up and keeps tracking, so the model promises a return of 0.78 where the simulator delivers 0.39.</p>
+      <p>This is the typical way this model misses. Across ~1,600 clips we analyzed, the median return gap is only 0.004, yet imagination stands up in 23 of the 28 clips that contain a real fall. We picked this one because it happens in every replay. By injecting real transitions at the six pivotal chunks detected by our method, the transfer gap is fully closed. </p>
+
+    </div>
+
+    <div class="figure wide" id="humanoid-case">
+      <div class="player">
+        <div class="panel-labels hero-labels">
+          <div><span class="lbl"><i class="key wm"></i><span>World model imagines</span></span><span class="score-chip" data-s="wm">return 0.00</span></div>
+          <div><span class="lbl"><i class="key real"></i><span>Real simulator</span></span><span class="score-chip" data-s="real">return 0.00</span></div>
+          <div><span class="lbl"><i class="key fix"></i><span data-injlabel>Fix by <span class="sym">φ</span></span></span><span class="score-chip" data-s="inj">return 0.00</span></div>
+        </div>
+        <video muted loop playsinline preload="none" poster="assets/humanoid/fallgetup_triptych.jpg" aria-label="Three synchronised rollouts of the G1 humanoid: the world model imagining on its own, the real simulator, and the world model with six chunks of true physics."></video>
+        <div class="controls">
+          <div class="chips" role="group" aria-label="Which six chunks to inject">
+            <span class="lab">inject:</span>
+            <button class="chip" type="button" data-inj="fix" aria-pressed="true"><i class="bar"></i>13.1–13.8 s, 14.1–15.4 s · <span class="sym">φ</span></button>
+            <button class="chip" type="button" data-inj="pe" aria-pressed="false"><i class="dash"></i>2.2 s, 5.1 s, 14.1–15.4 s · prediction error</button>
+          </div>
+        </div>
+        <div class="timeline"><div class="tl-svg"></div>
+          <div class="legend">
+            <span><i class="sw line" style="border-color:var(--real)"></i>real</span>
+            <span><i class="sw line" style="border-color:var(--wm)"></i>world model imagines</span>
+            <span><i class="sw line" style="border-color:var(--fix);border-top-style:dashed"></i>with the injected frames</span>
+            <span><i class="sw" style="background:var(--fix)"></i><span class="sym">φ</span> per chunk, toward the gap</span>
+            <span><i class="sw" style="background:#c9c7bf"></i>against the gap</span>
+            <span><i class="sw" style="background:var(--base)"></i>prediction error: mean body-position error (mm) of a one-chunk prediction from the real state</span>
+            <span><i class="sw" style="background:var(--hl)"></i>highlight and pause: a <span class="sym">φ</span>-picked chunk being fixed with real transitions</span>
+          </div>
+        </div>
+      </div>
+      <p class="caption wide-cap"><strong>Fixing the top steps detected by <span class="sym">φ</span> closes the transfer gap.</strong> With true physics in <span class="sym">φ</span> detected six chunks, the robot tips over inside the world model as it does in the real simulator, and the predicted return drops from 0.78 to 0.38, against the real 0.39. With prediction error's top six chunks instead, the robot stays up and the return stays at 0.78.</p>
+
+      <div class="errstrip" role="group" aria-label="Real frames beside the world model's one-chunk predictions, at two moments that look identical and three that look completely different.">
+        <div class="es-group">
+          <div class="es-cols">
+            <figure>
+              <div class="es-img"><img src="assets/humanoid/err_41_real.jpg" alt="Real frame at 13.44 s" loading="lazy" width="280" height="280" /><span>real</span></div>
+              <div class="es-img"><img src="assets/humanoid/err_41_wm.jpg" alt="World model's prediction of the frame at 13.44 s" loading="lazy" width="280" height="280" /><span>predicted</span></div>
+              <figcaption><b>13.44 s</b> body error 16 mm</figcaption>
+            </figure>
+            <figure>
+              <div class="es-img"><img src="assets/humanoid/err_42_real.jpg" alt="Real frame at 13.76 s" loading="lazy" width="280" height="280" /><span>real</span></div>
+              <div class="es-img"><img src="assets/humanoid/err_42_wm.jpg" alt="World model's prediction of the frame at 13.76 s" loading="lazy" width="280" height="280" /><span>predicted</span></div>
+              <figcaption><b>13.76 s</b> body error 14 mm</figcaption>
+            </figure>
+          </div>
+          <div class="es-head"><b>Frames look similar but hold the pivotal errors.</b></div>
+        </div>
+        <div class="es-group">
+          <div class="es-cols">
+            <figure>
+              <div class="es-img"><img src="assets/humanoid/err_45_real.jpg" alt="Real frame at 14.72 s" loading="lazy" width="280" height="280" /><span>real</span></div>
+              <div class="es-img"><img src="assets/humanoid/err_45_wm.jpg" alt="World model's prediction of the frame at 14.72 s" loading="lazy" width="280" height="280" /><span>predicted</span></div>
+              <figcaption><b>14.72 s</b> body error 144 mm</figcaption>
+            </figure>
+            <figure>
+              <div class="es-img"><img src="assets/humanoid/err_46_real.jpg" alt="Real frame at 15.04 s" loading="lazy" width="280" height="280" /><span>real</span></div>
+              <div class="es-img"><img src="assets/humanoid/err_46_wm.jpg" alt="World model's prediction of the frame at 15.04 s" loading="lazy" width="280" height="280" /><span>predicted</span></div>
+              <figcaption><b>15.04 s</b> body error 151 mm</figcaption>
+            </figure>
+            <figure>
+              <div class="es-img"><img src="assets/humanoid/err_47_real.jpg" alt="Real frame at 15.36 s" loading="lazy" width="280" height="280" /><span>real</span></div>
+              <div class="es-img"><img src="assets/humanoid/err_47_wm.jpg" alt="World model's prediction of the frame at 15.36 s" loading="lazy" width="280" height="280" /><span>predicted</span></div>
+              <figcaption><b>15.36 s</b> body error 250 mm</figcaption>
+            </figure>
+          </div>
+          <div class="es-head"><b>Frames look completely different but the errors aren't pivotal.</b></div>
+        </div>
+      </div>
+      <div class="prose es-text">
+        <div class="insight">
+          <span class="tag">The surprise</span>
+          <p><strong>The frames that look most wrong can't fix the prediction on their own.</strong> Each pair above shows a real frame and the world model's prediction of it, from the same real state with the same actions. From 14.7 s they look like different motions: the real robot falls on its back while the model has it getting up, with errors up to 250 mm. A frame-by-frame check points straight here. Yet making all of 14.1–15.4 s real closes only 3% of the transfer gap, and the robot still stands up.</p>
+          <p><strong>The pivotal errors look like nothing is wrong.</strong> At 13.4 and 13.8 s the real and predicted frames are almost identical, only 14–16 mm apart, so prediction error ranks those chunks 25th and 28th of 94. However, fixing those two chunks close a big share of the whole transfer gap.</p>
+        </div>
+      </div>  
+
+    </div>
+
+    <div class="prose">
+      <h3 class="sub" id="driving-case-h"><span class="n">3.2</span>Case study: OmniDreams turns a red light green</h3>
+
+      <p>In this example, we examine world models for autonomous driving with Alpamayo 1.5 trained in AlpaSim. We use NuRec as the real world, a neural reconstruction of a logged drive that renders the camera from wherever the car goes. The world model is OmniDreams, which draws each frame from the HD map, the car's path, the other road users and the frames before it.</p>
+      <p>At night, the car waits at a red light. The logged human driver waited until 8.0 s, and NuRec renders the light red until 5.5 s, then green by 6.7 s. On NuRec's frames Alpamayo waits too, moving 0.09 m from 1 s to 7.45 s, averaged over 10 seeds. On OmniDreams' frames the red light washes out within a second and is green by 2 s. Alpamayo immediately spots that the light has turned green, and the car rolls forward 3.28 m on average, 5.85 m in this clip.</p>
+      <p>AlpaSim's own driving score barely tells the two worlds apart, with a median reward difference of 0.006 over 50 replays.  
+        So we use the metres driven along the logged path from 1 s to 7.45 s as the score, just after NuRec's light has turned green. Averaged over 10 seeds, NuRec's frames in the top two chunks ranked by φ cut the imagined 3.28 m to 0.42 m on average, while prediction error's top two only cut it to 1.13 m.</p>
+    </div>
+
+    <div class="figure wide" id="driving-case">
+      <div class="player">
+        <div class="panel-labels hero-labels">
+          <div><span class="lbl"><i class="key wm"></i><span>World model imagines</span></span><span class="score-chip" data-s="wm">moved 0.00 m</span></div>
+          <div><span class="lbl"><i class="key real"></i><span>Real simulator (NuRec)</span></span><span class="score-chip" data-s="real">moved 0.00 m</span></div>
+          <div><span class="lbl"><i class="key fix"></i><span data-injlabel>Fix by <span class="sym">φ</span></span></span><span class="score-chip" data-s="inj">moved 0.00 m</span></div>
+        </div>
+        <video muted loop playsinline preload="none" poster="assets/driving/redlight_triptych.jpg" aria-label="Three synchronised front-camera views of a car waiting at a red light at night: OmniDreams imagining on its own, NuRec's reconstruction, and OmniDreams with one chunk of NuRec's frames."></video>
+        <div class="panel-labels hero-labels said" aria-label="Alpamayo's reasoning at its latest decision, under each panel">
+          <div data-r="wm"></div><div data-r="real"></div><div data-r="inj"></div>
+        </div>
+        <div class="controls">
+          <div class="chips" role="group" aria-label="Which chunk to inject">
+            <span class="lab">inject:</span>
+            <button class="chip" type="button" data-inj="fix" aria-pressed="true"><i class="bar"></i>1.05–1.85 s · <span class="sym">φ</span></button>
+            <button class="chip" type="button" data-inj="pe" aria-pressed="false"><i class="dash"></i>5.05–5.85 s · prediction error</button>
+          </div>
+        </div>
+        <div class="timeline"><div class="tl-svg"></div>
+          <div class="legend">
+            <span><i class="sw line" style="border-color:var(--real)"></i>real</span>
+            <span><i class="sw line" style="border-color:var(--wm)"></i>world model imagines</span>
+            <span><i class="sw line" style="border-color:var(--fix);border-top-style:dashed"></i>with the injected frames</span>
+            <span><i class="sw" style="background:var(--fix)"></i><span class="sym">φ</span> per chunk, this drive</span>
+            <span><i class="sw" style="background:var(--base)"></i>prediction error per chunk: mean pixel difference (out of 255) of frames predicted from the real state</span>
+            <span><i class="sw" style="background:var(--hl)"></i>highlight and pause: a <span class="sym">φ</span>-picked chunk being fixed with real transitions</span>
+          </div>
+        </div>
+      </div>
+      <p class="caption wide-cap"><strong>Fixing the top steps detected by <span class="sym">φ</span> closes the transfer gap.</strong> Our algorithm ranks the 1.05–1.85 s frames as the pivotal error. With NuRec's frames in that one chunk, OmniDreams no longer turns the light green, Alpamayo decides to wait, and the car does not move at all, against 0.10 m in the real drive and 5.85 m in imagination. Fixing by prediction error's top chunk, 5.05–5.85 s, leaves the car rolling 4.79 m, and its top two and three still let it roll 1.05 m and 0.59 m.</p>
+
+      <div class="errstrip" role="group" aria-label="NuRec frames beside OmniDreams' frames: predicted from the real state in the pivotal chunk, and right after prediction error's top chunk is made real.">
+        <div class="es-group">
+          <div class="es-cols">
+            <figure>
+              <div class="es-img"><img src="assets/driving/err_1_15_real.jpg" alt="NuRec frame at 1.15 s, red light" loading="lazy" width="280" height="218" /><span>real</span></div>
+              <div class="es-img"><img src="assets/driving/err_1_15_wm.jpg" alt="OmniDreams' prediction of the frame at 1.15 s from the real state, red light" loading="lazy" width="280" height="218" /><span>predicted</span></div>
+              <figcaption><b>1.15 s</b> </figcaption>
+            </figure>
+            <figure>
+              <div class="es-img"><img src="assets/driving/err_1_75_real.jpg" alt="NuRec frame at 1.75 s, red light" loading="lazy" width="280" height="218" /><span>real</span></div>
+              <div class="es-img"><img src="assets/driving/err_1_75_wm.jpg" alt="OmniDreams' prediction of the frame at 1.75 s from the real state, red light" loading="lazy" width="280" height="218" /><span>predicted</span></div>
+              <figcaption><b>1.75 s</b> </figcaption>
+            </figure>
+          </div>
+          <div class="es-head"><b>The pivotal chunk looks right.</b> </div>
+        </div>
+        <div class="es-group">
+          <div class="es-cols">
+            <figure>
+              <div class="es-img"><img src="assets/driving/pe_5_92_real.jpg" alt="NuRec frame at 5.92 s, the light still red" loading="lazy" width="280" height="218" /><span>real</span></div>
+              <div class="es-img"><img src="assets/driving/pe_5_92_wm.jpg" alt="OmniDreams' frame at 5.92 s, just after NuRec's frames in prediction error's top chunk, 5.05–5.85 s, with the light already green" loading="lazy" width="280" height="218" /><span>predicted</span></div>
+              <figcaption><b>5.92 s</b> </figcaption>
+            </figure>
+            <figure>
+              <div class="es-img"><img src="assets/driving/pe_6_02_real.jpg" alt="NuRec frame at 6.02 s, the light still red" loading="lazy" width="280" height="218" /><span>real</span></div>
+              <div class="es-img"><img src="assets/driving/pe_6_02_wm.jpg" alt="OmniDreams' frame at 6.02 s, just after NuRec's frames in prediction error's top chunk, 5.05–5.85 s, with the light already green" loading="lazy" width="280" height="218" /><span>predicted</span></div>
+              <figcaption><b>6.02 s</b> </figcaption>
+            </figure>
+          </div>
+          <div class="es-head"><b>Prediction error's picks are too late to steer things back.</b></div>
+        </div>
+      </div>
+
+    </div>
+    <div class="prose es-text">
+      <div class="insight">
+        <span class="tag">The surprise</span>
+        <p><strong>OmniDreams misprediction starts with very small drifts on the pixel level.</strong> On the pixel level, the pivotal chunk detected by <span class="sym">φ</span>, 1.05–1.85 s, is the third least wrong of nine. Yet swapping in NuRec's frames in just that chunk is enough: the red still fades, but OmniDreams ends on amber instead of green, and the car never moves. Such situations make debugging by the prediction error nearly impossible. </p>
+
+      </div>
+    </div>
+
+    <div class="prose">
+      <h3 class="sub" id="pong-case-h"><span class="n">3.3</span>Case study: DIAMOND imagines a win</h3>
+      <p>In this example Pong game clip, nobody scores. But DIAMOND, rolled out with the same agent acting on its own imagined frames, lets the ball pass the opponent's paddle at t = 66 and credits the agent with +1 and from t = 67 its own scoreboard shows the point. This is a dynamics error since in the real game the opponent returns the ball at t = 64. 
+        Recursive-φ (budget M = 1500) assigns non-zero <span class="sym">φ</span> to steps 46–67 only which close the transfer gap. Neither top latent prediction error nor top pixel space prediction error captures these pivotal errors in their top ranks.</p>
+
+    </div>
+
+    <div class="figure wide" id="pong-case">
+      <div class="player">
+        <div class="screens three">
+          <div class="screen"><div class="hdr"><span class="lbl"><i class="key wm"></i><span class="t">DIAMOND imagines</span></span><span class="score-chip" data-s="free">0</span></div><canvas class="pixelated" width="64" height="64" data-c="free" aria-label="DIAMOND imagined frame"></canvas></div>
+          <div class="screen"><div class="hdr"><span class="lbl"><i class="key real"></i><span class="t">Real simulator</span></span><span class="score-chip" data-s="real">0</span></div><canvas class="pixelated" width="64" height="64" data-c="real" aria-label="Real Pong frame"></canvas></div>
+          <div class="screen"><div class="hdr"><span class="lbl"><i class="key fix"></i><span class="t" data-injlabel>Fix by <span class="sym">φ</span></span></span><span class="score-chip" data-s="inj">0</span></div><canvas class="pixelated" width="64" height="64" data-c="inj" aria-label="DIAMOND frame with one real transition injected"></canvas></div>
+        </div>
+        <div class="controls">
+          <div class="chips" role="group" aria-label="Which single step to inject">
+            <span class="lab">inject:</span>
+            <button class="chip" type="button" data-inj="61" aria-pressed="true"><i class="bar"></i>t = 61 · tied top <span class="sym">φ</span></button>
+            <button class="chip" type="button" data-inj="70" aria-pressed="false"><i class="dash"></i>t = 70 · pred-error top</button>
+            <button class="chip" type="button" data-inj="4" aria-pressed="false"><i class="dash"></i>t = 4 · latent-error top</button>
+          </div>
+        </div>
+        <div class="timeline"><div class="tl-svg"></div>
+          <div class="legend">
+            <span><i class="sw line" style="border-color:var(--real)"></i>real</span>
+            <span><i class="sw line" style="border-color:var(--wm)"></i>world model imagines</span>
+            <span><i class="sw line" style="border-color:var(--fix);border-top-style:dashed"></i>with the injected frames</span>
+            <span><i class="sw" style="background:var(--fix)"></i><span class="sym">φ</span> per step, toward the gap</span>
+            <span><i class="sw" style="background:#c9c7bf"></i>against the gap</span>
+            <span><i class="sw" style="background:var(--base)"></i>prediction error after one step, from the real state, on frames and on latents</span>
+            <span><i class="sw" style="background:var(--hl)"></i>highlight and pause: a <span class="sym">φ</span>-picked step being fixed with real transitions</span>
+          </div>
+        </div>
+      </div>
+      <p class="caption wide-cap"><strong>Fixing the top steps detected by <span class="sym">φ</span> closes the transfer gap.</strong> Injecting the real transition at t = 61, the first of six steps tied at the top of <span class="sym">φ</span>, brings the score back to the real 0 in place of DIAMOND's imagined +1. The top steps by prediction error on frames and on latents, t = 70 and t = 4, each leave the imagined point in place. Ranked by these errors, the repair needs 9 and 10 steps.</p>
+
+    </div>
+
+    <div class="prose">
+      <h3 class="sub" id="cube-case-h"><span class="n">3.4</span>Case study: LeWM imagines picking the cube back up</h3>
+      <p>In this OGBench example, the task is to move the red cube to a goal location and we measure the planner's goal cost, the latent distance to the goal image. The episode starts with the cube in the gripper. Inside the model the predicted cost ends at 42, so the plan looks like a success, and LeWM's final imagined latent is nearest to a frame with the cube in the gripper. However, in the real simulator, the gripper opens within the first few steps, the cube lands on the table and is never picked up again, and the final cost is 424. Our method finds the pivotal error in the block starting at step 35, which, when injected with the real transition, moves LeWM's plan cost back to 418.</p>
+    </div>
+
+    <div class="figure wide" id="cube-case">
+      <div class="player">
+        <div class="screens three">
+          <div class="screen"><div class="hdr"><span class="lbl"><i class="key wm"></i><span class="t">LeWM imagines</span></span><span class="score-chip" data-s="wm">cost —</span></div><canvas width="224" height="224" data-c="wm" aria-label="LeWM imagined frame (nearest real frame to the latent)"></canvas></div>
+          <div class="screen"><div class="hdr"><span class="lbl"><i class="key real"></i><span class="t">Real simulator</span></span><span class="score-chip" data-s="real">cost —</span></div><canvas width="224" height="224" data-c="real" aria-label="Real Cube frame"></canvas></div>
+          <div class="screen"><div class="hdr"><span class="lbl"><i class="key fix"></i><span class="t" data-injlabel>Fix by <span class="sym">φ</span></span></span><span class="score-chip" data-s="inj">cost —</span></div><canvas width="224" height="224" data-c="inj" aria-label="LeWM with one real block injected"></canvas></div>
+        </div>
+        <div class="controls">
+          <div class="chips" role="group" aria-label="Which block to inject">
+            <span class="lab">inject:</span>
+            <button class="chip" type="button" data-inj="fix" aria-pressed="true"><i class="bar"></i>step 35 · top |φ|</button>
+            <button class="chip" type="button" data-inj="pe" aria-pressed="false"><i class="dash"></i>step 0 · latent-error top</button>
+          </div>
+        </div>
+        <div class="timeline"><div class="tl-svg"></div>
+          <div class="legend">
+            <span><i class="sw line" style="border-color:var(--real)"></i>real</span>
+            <span><i class="sw line" style="border-color:var(--wm)"></i>LeWM imagines</span>
+            <span><i class="sw line" style="border-color:var(--fix);border-top-style:dashed"></i>with the injected frames</span>
+            <span><i class="sw" style="background:var(--fix)"></i>exact φ per 5-step block, toward the gap</span>
+            <span><i class="sw" style="background:#c9c7bf"></i>against the gap</span>
+            <span><i class="sw" style="background:var(--base)"></i>latent prediction error per 5-step block, from the real state</span>
+            <span><i class="sw" style="background:var(--hl)"></i>highlight and pause: a <span class="sym">φ</span>-picked step being fixed with real transitions</span>
+          </div>
+        </div>
+      </div>
+      <p class="caption wide-cap"><strong>Fixing the top steps detected by <span class="sym">φ</span> closes the transfer gap.</strong> The real transition at step 35 is the block with the largest |<span class="sym">φ</span>|. Injecting real transitions here moves LeWM's predicted final cost from 42 to 418, against the real 424. Latent prediction error's top block is step 0 which only brings the goal cost to 293. And the repair would need six blocks if ranked by prediction error.</p>
+
+    </div>
+  </section>
+
+  <hr class="divider" />
+
+  <section class="block" id="controlled">
+    <div class="prose">
+      <p class="kicker">04 · Evaluations under controlled setting</p>
+      <h2 class="sec">Recursive-φ finds all injected errors</h2>
+      <p>To test localisation against ground truth, we use a sim-to-sim protocol: an unchanged simulator serves as the world model, and a perturbed copy plays the real world. Each method is scored by whether repairing its top-<em>K</em> steps closes the transfer gap. K is used only for scoring. On MiniGrid it is the number of planted errors; otherwise it is identified by design or from Recursive-φ's output and verified before use. On the Pong blackouts it is the smallest top-K of Recursive-φ that restores the clean return. The same K is given to every baseline. Baselines are Flat-φ (the same φ-values without recursion), SHAP and LIME. Tables average over 10 seeds with a 5k rollout cap.</p>
+    </div>
+
+    <div class="prose">
+      <h3 class="sub"><span class="n">4.1</span>Observation blackouts on Atari Pong</h3>
+      <p>At random steps the real world zeroes the observation, as if a sensor disconnected. On the full ~1860-step trajectory, Recursive-φ puts all of its mass on the two pivotal blackouts and zero everywhere else. The baselines' attribution spikes scatter across the horizon.</p>
+    </div>
+
+    <figure class="figure prose">
+      <div class="media pixelated narrow">
+        <video id="episode-video" muted loop playsinline preload="none" data-autoplay-visible poster="assets/sim2sim/pong_wm_vs_real_poster.jpg" aria-label="Pong played by the PPO agent under the world model and under the real world with screen blackouts, side by side.">
+          <source src="assets/sim2sim/pong_wm_vs_real.mp4" type="video/mp4" />
+        </video>
+      </div>
+      <figcaption class="caption"><strong>The full episode.</strong> Left: the world model (the unperturbed simulator). Right: the real world as the agent sees it. One frame per step; each blackout is held for two seconds with an orange border. The two pivotal blackouts, t = 536 and t = 1311, appear at 0:30 and 1:05 of this clip. </figcaption>
+    </figure>
+    <figure class="figure wide">
+      <a class="figlink" href="assets/sim2sim/exp1_localization_n200.png" target="_blank" rel="noopener" title="Open full size"><img class="paper-fig" src="assets/sim2sim/exp1_localization_n200.png" alt="Per-step attribution traces over the Pong trajectory for Recursive-phi, Flat-phi, SHAP and LIME; only Recursive-phi spikes exactly at steps 536 and 1311." loading="lazy" width="2000" height="537" /></a>
+      <figcaption class="caption wide-cap"><strong>Localisation.</strong> Only Recursive-φ (blue) captures the two pivotal errors, 536 and 1311.</figcaption>
+    </figure>
+    <div class="figure wide">
+      <div class="chart-grid two">
+        <div class="chart-card" id="atari-gap"><h4>Transfer gap explained</h4><p class="subt">Share of the gap closed by repairing each method's top-K blackouts (%, 10 seeds).</p><div class="legend"><span><i class="sw line" style="border-color:var(--fix);border-top-width:2.5px"></i>Recursive-φ</span><span><i class="sw line" style="border-color:var(--ink-2)"></i>Flat-φ</span><span><i class="sw line" style="border-color:var(--muted-2);border-top-style:dashed"></i>SHAP</span><span><i class="sw line" style="border-color:#b9b7ae;border-top-style:dotted"></i>LIME</span></div><div class="viz"></div></div>
+        <div class="chart-card" id="atari-cost"><h4>Rollouts needed</h4><p class="subt">Smallest budget at which the gap is fully explained (log scale). Missing points: not enough seeds succeed within the 5k cap.</p><div class="legend"><span><i class="sw line" style="border-color:var(--fix);border-top-width:2.5px"></i>Recursive-φ</span><span><i class="sw line" style="border-color:var(--ink-2)"></i>Flat-φ</span><span><i class="sw line" style="border-color:var(--muted-2);border-top-style:dashed"></i>SHAP</span><span><i class="sw line" style="border-color:#b9b7ae;border-top-style:dotted"></i>LIME</span></div><div class="viz"></div></div>
+      </div>
+
+    </div>
+
+    <div class="prose">
+      <h3 class="sub"><span class="n">4.2</span>Mechanism shifts on ProcGen CoinRun</h3>
+      <p>Two shifts that stay visually plausible. <strong>Poisonous coin</strong>: every collected coin pays −10 instead of +10, and the pixels do not change at all. <strong>Windy day</strong>: 70% of jumps are pushed one cell left and fall short. Recursive-φ recovers 100% of the transfer gap in every variant and length, using 30–300 rollouts with zero seed variance. Flat-φ and SHAP need roughly 10–100× more rollouts when they recover at all; LIME never exceeds 30%.</p>
+    </div>
+    <div class="figure wide">
+      <div class="chart-grid two">
+        <figure style="margin:0"><a class="figlink" href="assets/sim2sim/coinrun_variant_a_new.png" target="_blank" rel="noopener" title="Open full size"><img class="paper-fig" src="assets/sim2sim/coinrun_variant_a_new.png" alt="CoinRun poisonous-coin variant illustration" loading="lazy" width="2000" height="1333" /></a><figcaption class="caption">Variant A · poisonous coin</figcaption></figure>
+        <figure style="margin:0"><a class="figlink" href="assets/sim2sim/coinrun_variant_b_new.png" target="_blank" rel="noopener" title="Open full size"><img class="paper-fig" src="assets/sim2sim/coinrun_variant_b_new.png" alt="CoinRun windy-day variant illustration" loading="lazy" width="2000" height="1387" /></a><figcaption class="caption">Variant B · windy day</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="prose">
+      <h3 class="sub"><span class="n">4.3</span>Scaling to a million steps on MiniGrid</h3>
+      <p>A hand-crafted MiniGrid agent loops around a 5×5 room before reaching the goal, so the trajectory length L can be set anywhere up to 10<sup>6</sup>. A penalty is planted at K = 1, 2 or 5 steps. Recursive-φ recovers 100% of the gap at every L up to 1M. Flat-φ needs more than 10<sup>5</sup> rollouts already at L = 500 for K = 5, and is exhausted past L = 2000 even at the largest budget we swept.</p>
+    </div>
+    <div class="figure wide">
+      <div class="chart-grid two">
+        <figure style="margin:0"><a class="figlink" href="assets/sim2sim/flat_phi_gap_exp3.png" target="_blank" rel="noopener" title="Open full size"><img class="paper-fig" src="assets/sim2sim/flat_phi_gap_exp3.png" alt="Transfer gap explained versus trajectory length L up to one million, for K = 1, 2, 5" loading="lazy" width="2000" height="1219" /></a><figcaption class="caption">Transfer gap explained vs. L</figcaption></figure>
+        <figure style="margin:0"><a class="figlink" href="assets/sim2sim/flat_phi_budget_exp3.png" target="_blank" rel="noopener" title="Open full size"><img class="paper-fig" src="assets/sim2sim/flat_phi_budget_exp3.png" alt="Rollouts required (linear axis up to 100k) versus trajectory length L (log axis, 100 to 1M): Flat-phi needs about 100k rollouts at L = 500 for K = 5, Recursive-phi stays low" loading="lazy" width="2000" height="1216" /></a><figcaption class="caption">Rollouts required vs. L</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <hr class="divider" />
+
+  <section class="block">
+    <div class="prose">
+      <p class="kicker">05 · Takeaway</p>
+      <h2 class="sec">Find the pivotal errors</h2>
+      <ul>
+        <li>Not all world-model errors matter for the outcome. The few that do, the pivotal errors, decide whether an agent that works in the world model also works in reality.</li>
+        <li>Pivotal errors often start as small drifts that look harmless when they happen, and it takes causal reasoning instead of pixel/latent errors or eligibility traces.</li>
+        <li>Counterfactual debugging with Recursive-φ yields accurate per-step attributions over world model transfer gap, providing principled, actionable insights for model-based policy learning.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="block" id="bibtex">
+    <div class="prose">
+      <p class="kicker">Citation</p>
+      <h2 class="sec">BibTeX</h2>
+<div class="bibwrap"><div class="copy"><button type="button" data-copy="bib-text">Copy</button></div>
+<pre class="bib" id="bib"><code id="bib-text">@inproceedings{li2026ctfdebug,
+  title={Counterfactual Debugging the World Model Transfer Gap},
+  author={Mingxuan Li and Kai-Zhan Lee and Michael D Dennis and Elias Bareinboim},
+  booktitle={The Fortieth Annual Conference on Neural Information Processing Systems},
+  year={2026},
+  url={https://openreview.net/forum?id=5SUeNVcFWj}
+}</code></pre></div>
+    </div>
+  </section>
+  </main>
+
+</div>
+
+<div class="tip" id="tip" aria-hidden="true"></div>
+</body>
+</html>
