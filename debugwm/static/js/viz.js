@@ -1,4 +1,3 @@
-/* Minimal SVG + tooltip helpers shared by the page's charts and players. */
 (function () {
   const NS = "http://www.w3.org/2000/svg";
 
@@ -8,7 +7,7 @@
     if (parent) parent.appendChild(n);
     return n;
   }
-  // text with optional subscript: str may be [main, sub] to render main<sub>sub</sub> via tspans
+
   function text(parent, x, y, str, attrs) {
     const t = el("text", Object.assign({ x, y }, attrs || {}), parent);
     if (Array.isArray(str)) {
@@ -18,7 +17,7 @@
     } else t.textContent = str;
     return t;
   }
-  // role "img" for static charts, "group" for SVGs with focusable / interactive children
+
   function svg(container, w, h, label, role) {
     container.textContent = "";
     return el("svg", { viewBox: `0 0 ${w} ${h}`, class: "vz", role: role || "img", "aria-label": label || "" }, container);
@@ -41,7 +40,7 @@
     for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
     return out;
   }
-  // bar with rounded data end, square at the baseline; negative h draws downward
+
   function bar(parent, x, y0, w, h, r, attrs) {
     r = Math.max(0, Math.min(r, Math.abs(h), w / 2));
     let d;
@@ -55,7 +54,6 @@
     return el("path", Object.assign({ d }, attrs || {}), parent);
   }
 
-  // ---- tooltip (textContent only; not a live region) ----
   const tipEl = () => document.getElementById("tip");
   function tip(evt, header, rows) {
     const t = tipEl(); if (!t) return;

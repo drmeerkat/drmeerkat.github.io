@@ -13,15 +13,13 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600&family=Google+Sans+Flex:opsz,wght@6..144,400..600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
   <link rel="stylesheet" href="static/css/style.css" />
-  <script>
-    /* A refresh starts at the top, even after following a link such as #bibtex. Opening a link to a section still goes to that section. */
-    (function () {
-      history.scrollRestoration = "manual";           // browsers read this when the page was loaded, so set it on every load
+  <script>    (function () {
+      history.scrollRestoration = "manual";
       var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
       if (!nav || nav.type !== "reload") return;
       if (location.hash) history.replaceState(null, "", location.pathname + location.search);
@@ -31,7 +29,29 @@
   <script defer src="static/js/main.js"></script>
 </head>
 <body>
-<div class="page">
+
+<header class="banner" id="banner">
+  <video id="banner-video" muted playsinline autoplay preload="auto" data-loop-from="4.4" tabindex="-1" aria-hidden="true">
+    <source src="assets/banner/banner_tall.mp4" type="video/mp4" media="(max-aspect-ratio: 1/1)" />
+    <source src="assets/banner/banner_wide.mp4" type="video/mp4" />
+  </video>
+  <div class="banner-shade" aria-hidden="true"></div>
+  <div class="banner-text">
+    <p class="banner-title" aria-hidden="true"><span class="grad">Counterfactual Debugging</span><br />the World Model<br />Transfer Gap</p>
+    <div class="banner-meta">
+      <p class="banner-venue">NeurIPS 2026</p>
+      <div class="banner-logos">
+        <img class="cu" src="assets/banner/columbia.svg" alt="Columbia University in the City of New York" width="1692" height="252" />
+        <span class="rule" aria-hidden="true"></span>
+        <img class="gdm" src="assets/banner/google-deepmind.svg" alt="Google DeepMind" width="144" height="20" />
+      </div>
+    </div>
+  </div>
+  <a class="banner-scroll" href="#start"><span>Scroll</span><i aria-hidden="true"></i></a>
+</header>
+<script>document.getElementById("banner").classList.add("pre");   </script>
+
+<div class="page" id="start">
 
   <main>
   <div class="prose">
@@ -59,32 +79,14 @@
   </div>
 
   <figure class="figure wide" id="hero">
-    <div class="hero-bar">
-      <div class="seg" role="group" aria-label="Which learned world model">
-        <button type="button" data-hero="humanoid" aria-pressed="true">SuperMimic<span class="seg-ext"> · G1 humanoid</span></button>
-        <button type="button" data-hero="driving" aria-pressed="false">OmniDreams<span class="seg-ext"> · Driving</span></button>
-        <button type="button" data-hero="pong" aria-pressed="false">DIAMOND<span class="seg-ext"> · Atari Pong</span></button>
-        <button type="button" data-hero="cube" aria-pressed="false">LeWM<span class="seg-ext"> · OGBench Cube</span></button>
-      </div>
-    </div>
     <div class="media">
-      <div class="panel-labels hero-labels">
-        <div><span class="lbl"><i class="key wm"></i><span data-name="wm">World model imagines</span></span><span class="score-chip" data-score="wm">return 0.00</span></div>
-        <div><span class="lbl"><i class="key real"></i><span data-name="real">Real simulator</span></span><span class="score-chip" data-score="real">return 0.00</span></div>
-        <div><span class="lbl"><i class="key fix"></i><span data-name="fix">Fix by our algorithm at 6 chunks</span></span><span class="score-chip" data-score="fix">return 0.00</span></div>
-      </div>
-      <video id="hero-video" muted loop playsinline preload="auto"
-             poster="assets/humanoid/fallgetup_triptych.jpg" aria-label="Three synchronised rollouts: the learned world model imagining on its own, the real environment, and the world model with real transitions injected.">
-        <source src="assets/humanoid/fallgetup_triptych.mp4" type="video/mp4" />
+      <video id="hero-teaser" muted playsinline controls controlslist="nodownload" preload="metadata" data-autoplay-visible poster="assets/teaser/teaser_wide.jpg"
+             aria-label="A silent 45-second summary with captions on screen. After the title, a humanoid sits down and tries to get up: in the world model it stands and walks, in the real simulator it falls. Then the errors that caused the difference, the fix, the same method on a driving model, and a closing card with the authors and the page's address.">
+        <source src="assets/teaser/teaser.mp4" type="video/mp4" media="(max-width: 700px)" />
+        <source src="assets/teaser/teaser_wide.mp4" type="video/mp4" />
       </video>
-      <div class="panel-labels hero-labels said" data-hero-said hidden aria-label="Alpamayo's reasoning at its latest decision, under each panel">
-        <div data-r="wm"></div><div data-r="real"></div><div data-r="fix"></div>
-      </div>
     </div>
-    <figcaption class="caption wide-cap" data-hero-cap="humanoid"><strong>The robot stands up in world model but not in real.</strong> A humanoid policy trained by SuperMimic is evaluated in this 30 s clip of a fall-and-get-up sequence. In the real simulator (middle) the robot tips over as it tries to stand, at 15 s, and the episode ends. Inside the world model (left) it stands up and keeps tracking, promising a return of 0.78 against the real 0.39. Fixing the 6 chunks detected by our algorithm to the 94 chunks world model rollout (right) steers the prediction back to align with real. A highlight and a short pause mark those pivotal errors.</figcaption>
-    <figcaption class="caption wide-cap" data-hero-cap="driving" hidden><strong>A red light that turns green only in imagination.</strong> In the real simulator (middle) the light stays red until 5.5 s and the car controlled by Alpamayo 1.5, a VLA driving policy, waits. Inside the OmniDreams video world model (left) the red washes out and the light is green by 2 s, Alpamayo immediately directs the car to roll 5.85 m toward the junction. Fixing the 1.05–1.85 s frames (right column) detected by our algorithm keeps the car waiting. A highlight and a short pause mark that pivotal error.</figcaption>
-    <figcaption class="caption wide-cap" data-hero-cap="pong" hidden><strong>A hallucinated win.</strong> The same agent plays 100 steps of Pong inside the pretrained DIAMOND diffusion world model (left) and in the real game (middle). At t = 66 DIAMOND lets the ball slip past the opponent and awards the agent a point the real game never gives. Fixing the transition at one top-ranked step (t = 61, right) detected by our algorithm and letting the model imagine everything else restores the real score. A highlight and a short pause mark the injection.</figcaption>
-    <figcaption class="caption wide-cap" data-hero-cap="cube" hidden><strong>A successful grasp that only exists in imagination.</strong> LeWM plans a 50-step cube manipulation. In the real simulator (middle) the gripper lets go of the cube early; LeWM's imagined rollout (left, nearest real frames to its latents) ends near the goal, with goal cost 42 against the real 424. Fixing the one 5-step block detected by our algorithm (step 35, right) moves LeWM's plan cost back to 418. A highlight and a short pause mark the injection.</figcaption>
+
   </figure>
 
   <div class="prose">

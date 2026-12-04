@@ -1,5 +1,3 @@
-/* Counterfactual Debugging — project page interactions.
-   Data comes from assets/data/*.json (written by website/scripts/*.py from the saved results). */
 (function () {
   "use strict";
   const { el, text, svg, lin, log, niceTicks, bar, tip, untip, tipAt, fmt } = window.VZ;
@@ -15,7 +13,6 @@
   const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
   const PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
 
-  /* run fn once when node comes within `margin` of the viewport */
   function whenNear(node, fn, margin) {
     if (!node) return;
     if (!("IntersectionObserver" in window)) { fn(); return; }
@@ -23,7 +20,6 @@
     o.observe(node);
   }
 
-  /* ------------------------------------------------------------ KaTeX */
   function renderMath() {
     if (window.renderMathInElement) {
       window.renderMathInElement(document.body, {
@@ -33,7 +29,6 @@
     }
   }
 
-  /* ------------------------------------------------------------ videos: autoplay while visible, user control wins */
   const visible = new Set();
   function updatePlayback(v) {
     const vids = v ? [v] : $$("video[data-autoplay-visible]");
@@ -50,36 +45,60 @@
     if (v.dataset.observed) return;
     v.dataset.observed = "1";
     v.muted = true; v.setAttribute("data-autoplay-visible", "");
-    if (reduceMotion.matches) {                             // reduced motion: never autoplay, but always playable
-      if (!v.closest(".fhost")) v.controls = true;          // a floating bar already gives play and seek
+    v.setAttribute("controlslist", "nodownload");
+    if (reduceMotion.matches) {
+      if (!v.closest(".fhost")) v.controls = true;
       v.addEventListener("play", () => { v.dataset.user = "playing"; });
       v.addEventListener("pause", () => { if (visible.has(v) && !document.hidden && !v.dataset.scrub) v.dataset.user = "paused"; });
     }
     if (io) io.observe(v); else { visible.add(v); updatePlayback(v); }
   }
-  // click toggles a video; remembers the choice so visibility changes don't override it
+
   function toggleVideo(v, fromClick) {
-    if (fromClick && v.controls) return;                    // native controls already handle clicks
+    if (fromClick && v.controls) return;
     if (v.paused) { v.dataset.user = "playing"; const p = v.play(); if (p && p.catch) p.catch(() => {}); }
     else { v.dataset.user = "paused"; v.pause(); }
   }
   document.addEventListener("visibilitychange", () => updatePlayback());
   if (reduceMotion.addEventListener) reduceMotion.addEventListener("change", () => updatePlayback());
 
-  /* a case study's third column: what picked the real chunks. phi is sampled on SuperMimic and Pong, exact on Cube */
+  function initBanner() {
+    const v = $("#banner-video"), box = $("#banner");
+    if (!v || !box) return;
+    const state = s => { box.classList.remove("pre", "go", "still"); box.classList.add(s); };
+    const still = () => {
+      v.removeAttribute("autoplay"); v.pause(); v.preload = "none";
+      v.poster = `assets/banner/banner_${window.matchMedia("(max-aspect-ratio: 1/1)").matches ? "tall" : "wide"}.jpg`;
+      v.load(); state("still");
+    };
+    if (reduceMotion.matches) { still(); return; }
+    const from = parseFloat(v.dataset.loopFrom) || 0;
+    const play = () => { const p = v.play(); if (p && p.catch) p.catch(() => {}); };
+    const go = () => { if (box.classList.contains("pre")) state("go"); };
+    if (!v.paused && v.currentTime > 0) go(); else v.addEventListener("playing", go, { once: true });
+    setTimeout(go, 4000);
+    v.addEventListener("ended", () => { v.currentTime = from; play(); });
+    const first = v.play();
+    if (first && first.catch) first.catch(still);
+    let seen = true;
+    const sync = () => { if (seen && !document.hidden) play(); else v.pause(); };
+    if ("IntersectionObserver" in window) new IntersectionObserver(es => { seen = es[es.length - 1].isIntersecting; sync(); }, { threshold: 0.05 }).observe(v);
+    document.addEventListener("visibilitychange", sync);
+  }
+
+  function initHeroTeaser() {
+    const v = $("#hero-teaser");
+    if (!v) return;
+    if (window.matchMedia("(max-width: 700px)").matches) v.poster = "assets/teaser/teaser.jpg";
+    v.addEventListener("play", () => { v.dataset.user = "playing"; });
+    v.addEventListener("pause", () => { if (visible.has(v) && !document.hidden) v.dataset.user = "paused"; });
+    v.addEventListener("ended", () => { v.dataset.user = "paused"; });
+  }
+
   const FIX_BY = { sampled: 'Fix by <span class="sym">φ̂</span>', exact: 'Fix by <span class="sym">φ</span>', error: "Fix by prediction error" };
 
-  /* video frame -> step, for videos that pause at injections: each of the n steps lasts `per` frames,
-     injected ones `hold` frames longer; anything past the end (the closing hold) maps to `last` */
-  function frameMap(n, per, injected, hold, last) {
-    const inj = new Set(injected || []), map = [];
-    for (let k = 0; k < n; k++) for (let i = per + (inj.has(k) ? hold || 0 : 0); i > 0; i--) map.push(k);
-    return f => (f < map.length ? map[f] : last);
-  }
-  const INJ_DWELL = 1.2;   // seconds the case-study players pause on a phi-picked injection
+  const INJ_DWELL = 1.2;
 
-  /* a driving panel's reasoning line: Alpamayo's latest decision by scene time t, green when it stops or brakes for the light or once
-     NuRec's light is green (safeFrom), red when it drives on before that */
   function showDecision(el, decisions, t, safeFrom) {
     let d = null;
     for (const x of decisions || []) { if (x.t <= t + 1e-6) d = x; else break; }
@@ -90,7 +109,6 @@
     el.classList.toggle("unsafe", said && !stops);
   }
 
-  /* frame-synchronised overlay for a <video>: cb(frameIndex) */
   function onVideoFrame(video, fpsArg, cb) {
     const fpsOf = () => (typeof fpsArg === "function" ? fpsArg() : fpsArg);
     let last = -1;
@@ -101,7 +119,7 @@
       const loop = (now, md) => { emit(Math.max(0, Math.round(md.mediaTime * fpsOf()))); handle = video.requestVideoFrameCallback(loop); };
       const arm = () => { if (handle) video.cancelVideoFrameCallback(handle); handle = video.requestVideoFrameCallback(loop); };
       arm();
-      // a src swap, or a burst of seeks while scrubbing, can drop the pending callback: re-arm, or the overlay stops while the video plays on
+
       for (const ev of ["loadeddata", "seeked", "play"]) video.addEventListener(ev, arm);
       video.addEventListener("seeked", fromTime);
     } else {
@@ -112,8 +130,6 @@
     return { reset: () => { last = -1; fromTime(); } };
   }
 
-  /* ------------------------------------------------------------ scrubbing and the floating play bar */
-  /* one seek in flight at a time: a drag asks for many positions, and a pile of seeks can stall some browsers */
   const seekQueues = new WeakMap();
   function seekTo(v, t) {
     let q = seekQueues.get(v);
@@ -123,10 +139,10 @@
       v.addEventListener("seeked", q.go); v.addEventListener("loadedmetadata", () => { q.want = null; });
       seekQueues.set(v, q);
     }
-    q.want = Math.max(0, Math.min(t, (v.duration || t) - 0.02));   // short of the end, where a looping video would wrap
+    q.want = Math.max(0, Math.min(t, (v.duration || t) - 0.02));
     if (!v.seeking) q.go();
   }
-  /* pause a video while its playhead is dragged, and carry on afterwards if it was playing */
+
   function videoHold(v) {
     let was = false;
     return {
@@ -134,12 +150,12 @@
       end() { delete v.dataset.scrub; if (was) updatePlayback(v); },
     };
   }
-  /* the same for a frame player, which a drag used to stop for good */
+
   function playerHold(player) {
     let was = false;
     return { start() { was = player.state.playing; player.play(false); }, end() { if (was && !player.state.userPaused) player.play(true); } };
   }
-  /* press and drag anywhere on a chart (mouse, pen) or tap it (touch) to move the playhead; on touch a swipe still scrolls */
+
   function chartScrub(s, W, x0, x1, onFrac, hold) {
     s.classList.add("scrub");
     const frac = e => { const r = s.getBoundingClientRect(); return Math.max(0, Math.min(1, ((e.clientX - r.left) / r.width * W - x0) / (x1 - x0))); };
@@ -158,11 +174,9 @@
     };
     s.addEventListener("pointerup", end); s.addEventListener("pointercancel", end);
   }
-  /* wrap a video in a positioned box for the bar to float in */
+
   function barHost(v) { const w = document.createElement("div"); v.parentNode.insertBefore(w, v); w.appendChild(v); return w; }
-  /* A play bar floating over the frames, after pi07's: play, where we are, a seek track with phi's highlighted pauses
-     marked on it, and the length. Shown while the pointer is over the player, while it has focus, or while paused.
-     api: playing(), toggle(), frac(), seek(frac), hold {start, end}, now(), end(), marks() -> [[from, to] as fractions], step() */
+
   function floatBar(host, api) {
     host.classList.add("fhost");
     const bar = document.createElement("div"); bar.className = "fbar";
@@ -175,7 +189,7 @@
     let dragging = false, wake = 0, shown = null;
     function update() {
       const p = api.playing(), f = Math.max(0, Math.min(1, api.frac() || 0)), pct = (f * 100).toFixed(2) + "%";
-      // redraw the icon only when it changes: update() runs every frame, and replacing the icon under a press loses the click
+
       const icon = p || dragging ? "pause" : "play";
       if (icon !== shown) { shown = icon; pb.innerHTML = icon === "pause" ? PAUSE : PLAY; pb.setAttribute("aria-label", icon === "pause" ? "Pause" : "Play"); }
       host.classList.toggle("is-paused", !p && !dragging);
@@ -209,16 +223,16 @@
       if (to == null) return;
       e.preventDefault(); api.seek(Math.max(0, Math.min(1, to))); update();
     });
-    // touch has no hover: after a touch on the player, keep the bar up for a few seconds
+
     host.addEventListener("pointerdown", e => {
       if (e.pointerType === "mouse") return;
       host.classList.add("awake"); clearTimeout(wake); wake = setTimeout(() => host.classList.remove("awake"), 3000);
     });
-    bar.addEventListener("click", e => e.stopPropagation());     // never reaches the video's click-to-pause
+    bar.addEventListener("click", e => e.stopPropagation());
     refresh();
     return { update, refresh };
   }
-  /* the bar's api for a <video>; o: { fps(), now(frame), end(), marked(frame), hold } */
+
   function videoBar(host, v, o) {
     const frames = () => Math.max(1, Math.round((v.duration || 0) * o.fps()));
     const b = floatBar(host, {
@@ -240,13 +254,14 @@
         }
         return out;
       },
-      step: () => Math.min(1, o.fps() / frames()),                 // one second of video
+
+      step: () => Math.min(1, o.fps() / frames()),
     });
     v.addEventListener("loadedmetadata", b.refresh);
     for (const ev of ["play", "pause", "seeked", "timeupdate"]) v.addEventListener(ev, b.update);
     return b;
   }
-  /* the bar's api for a frame player (makePlayer); o: { now(k), end(), marks() } */
+
   function playerBar(host, player, n, o) {
     const b = floatBar(host, {
       playing: () => player.state.playing,
@@ -260,13 +275,10 @@
       step: () => 1 / (n - 1),
     });
     player.onChange(b.update);
-    host.addEventListener("click", e => { if (e.target.closest("canvas")) player.toggle(); });   // click the frames to pause or play, as on the videos
+    host.addEventListener("click", e => { if (e.target.closest("canvas")) player.toggle(); });
     return b;
   }
 
-  /* ------------------------------------------------------------ in-page links
-     Figures are built as they near the viewport, so a smooth scroll makes the page taller on its way and ends short of its
-     target. Keep aiming until the page has settled, unless the reader takes over. */
   function goToAnchor(target) {
     const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
     const desired = () => Math.min(window.scrollY + target.getBoundingClientRect().top - margin, document.documentElement.scrollHeight - window.innerHeight);
@@ -283,7 +295,7 @@
       if (Date.now() - started > 10000) return stop();
       if (moving) { settled = 0; return; }
       if (Math.abs(desired() - y) > 2) { settled = 0; window.scrollTo({ top: desired(), behavior }); return; }
-      if (++settled >= 6) stop();                  // on target and still for about a second
+      if (++settled >= 6) stop();
     }, 150);
   }
   document.addEventListener("click", e => {
@@ -295,95 +307,6 @@
     goToAnchor(target);
   });
 
-  /* ------------------------------------------------------------ hero: SuperMimic / OmniDreams / DIAMOND / LeWM toggle */
-  function initHero(PR, CR, SM, DR) {
-    const fig = $("#hero"), v = $("#hero-video"); if (!fig || !v) return;
-    const labels = $(".panel-labels", fig), saidRow = $("[data-hero-said]", fig);
-    const said = saidRow ? { real: $('[data-r="real"]', saidRow), wm: $('[data-r="wm"]', saidRow), fix: $('[data-r="fix"]', saidRow) } : null;
-    const chips = { real: $('[data-score="real"]', fig), wm: $('[data-score="wm"]', fig), fix: $('[data-score="fix"]', fig) };
-    const names = { real: $('[data-name="real"]', fig), wm: $('[data-name="wm"]', fig), fix: $('[data-name="fix"]', fig) };
-    const s10 = PR && (PR.seeds || []).find(s => s.seed === 10);
-    const e26 = CR && CR.ep26;
-    const T = CR && CR.video_timing || { fps: 24, hold_per_block: 14 };
-    const cubeEx = CR && (CR.examples || []).find(e => e.idx === "26");
-    const pongStep = s10 ? frameMap(PR.n_steps || 100, 1, s10.inj, PR.inj_hold, (PR.n_steps || 100) - 1) : () => 0;
-    const cubeBlock = cubeEx ? frameMap(CR.n_blocks || 10, T.hold_per_block, cubeEx.repaired_blocks, T.inj_hold, CR.n_blocks || 10) : () => 0;
-    const modes = {
-      pong: { src: "assets/pong/seed10_triptych.mp4", poster: "assets/pong/seed10_triptych.jpg", w: 984, gutter: 12, fps: (PR && PR.fps) || 10,
-              names: ["Real simulator", "DIAMOND imagines", "Fix by our algorithm at step 61"],
-              value: f => { const k = pongStep(f); return { real: s10.real_cum[k], wm: s10.wm_cum[k], fix: s10.fix_cum[k] }; },
-              show: v => "score " + scoreStr(v), bad: (a, b) => a !== b },
-      cube: { src: (cubeEx && cubeEx.video) || "assets/cube/ep26_triptych.mp4", poster: (cubeEx && cubeEx.poster) || "assets/cube/ep26_triptych.jpg", w: 696, gutter: 12, fps: T.fps,
-              names: ["Real simulator", "LeWM imagines", "Fix by our algorithm at step 35"],
-              value: f => { const b = cubeBlock(f); const c = e26.cost_curve; return { real: c.real[b], wm: c.wm[b], fix: c.fix[b] }; },
-              show: v => "cost " + Math.round(v), bad: (a, b) => Math.abs(a - b) > 0.1 * Math.max(1, Math.abs(b)) },
-      humanoid: SM && { src: SM.video.fix.src, poster: "assets/humanoid/fallgetup_triptych.jpg", w: SM.width, gutter: SM.gutter, fps: SM.fps,
-              names: ["Real simulator", "World model imagines", "Fix by our algorithm at 6 chunks"],
-              value: f => { const st = SM.video.fix.step, s = st[Math.min(f, st.length - 1)]; return { real: SM.cum.real[s], wm: SM.cum.wm[s], fix: SM.cum.fix[s] }; },
-              show: v => "return " + v.toFixed(2), bad: (a, b) => Math.abs(a - b) > 0.05 },
-      driving: DR && { src: DR.video.fix.src, poster: "assets/driving/redlight_triptych.jpg", w: DR.width, gutter: DR.gutter, fps: DR.fps,
-              names: ["Real simulator", "World model imagines", `Fix by our algorithm at ${(DR.picks.fix || []).length} chunk${(DR.picks.fix || []).length === 1 ? "" : "s"}`],
-              value: f => {
-                const ts = DR.video.fix.t, t = ts[Math.min(f, ts.length - 1)];
-                const at = k => { let m = 0; for (const [s, x] of DR.metres[k]) { if (s <= t + 1e-6) m = x; else break; } return m; };
-                return { real: at("real"), wm: at("wm"), fix: at("fix") };
-              },
-              show: v => "moved " + v.toFixed(2) + " m", bad: (a, b) => a - b > 0.25 },
-    };
-    // the floating bar: where we are, the length, and which frames carry the highlight, per mode
-    const smStep = f => SM.video.fix.step[Math.min(f, SM.video.fix.step.length - 1)];
-    const drT = f => DR.video.fix.t[Math.min(f, DR.video.fix.t.length - 1)];
-    const NP = (PR && PR.n_steps) || 100, NBK = (CR && CR.n_blocks) || 10, BS = (CR && CR.block_steps) || 5;
-    const barOf = {
-      pong: { now: f => `t = ${pongStep(f)}`, end: `t = ${NP - 1}`, marked: f => !!s10 && s10.inj.includes(pongStep(f)) },
-      cube: { now: f => `step ${Math.min(cubeBlock(f), NBK) * BS}`, end: `step ${NBK * BS}`, marked: f => !!cubeEx && cubeEx.repaired_blocks.includes(cubeBlock(f)) },
-      humanoid: SM && { now: f => `${(smStep(f) / 50).toFixed(1)} s`, end: `${SM.seconds.toFixed(1)} s`, marked: f => SM.picks.fix.includes(Math.floor(smStep(f) / SM.chunk)) },
-      driving: DR && { now: f => `${drT(f).toFixed(1)} s`, end: `${DR.window[1].toFixed(1)} s`, marked: f => DR.picks.fix.some(c => drT(f) >= DR.spans[c][0] && drT(f) < DR.spans[c][1]) },
-    };
-    let fbar = null;
-    let mode = SM ? "humanoid" : "";          // the markup starts on SuperMimic; without its data, fall back to Pong below
-    const layout = () => {
-      const m = modes[mode];
-      labels.style.columnGap = `${(m.gutter / m.w * 100).toFixed(3)}%`;
-      ["real", "wm", "fix"].forEach((k, i) => { if (names[k]) names[k].textContent = m.names[i]; });
-      if (saidRow) { saidRow.style.columnGap = labels.style.columnGap; saidRow.hidden = mode !== "driving"; }
-    };
-    const paint = f => {
-      const m = modes[mode];
-      let vals; try { vals = m.value(f); } catch (e) { return; }
-      for (const k in chips) {
-        if (!chips[k] || vals[k] == null) continue;
-        chips[k].textContent = m.show(vals[k]);
-        chips[k].classList.toggle("bad", k !== "real" && m.bad(vals[k], vals.real));
-      }
-      if (said && mode === "driving") for (const k in said) showDecision(said[k], DR.decisions[k], drT(f), DR.green_from ?? DR.red_until);
-      if (fbar) fbar.update();
-    };
-    const tracker = onVideoFrame(v, () => modes[mode].fps, paint);
-    fbar = videoBar(barHost(v), v, {
-      fps: () => modes[mode].fps, hold: videoHold(v),
-      now: f => (barOf[mode] ? barOf[mode].now(f) : ""), end: () => (barOf[mode] ? barOf[mode].end : ""),
-      marked: f => !!barOf[mode] && barOf[mode].marked(f),
-    });
-    function setMode(next) {
-      if ((next === "cube" && !e26) || !modes[next] || next === mode) return;
-      mode = next;
-      for (const b of $$("[data-hero]", fig)) b.setAttribute("aria-pressed", String(b.dataset.hero === next));
-      for (const c of $$("[data-hero-cap]", fig)) c.hidden = c.dataset.heroCap !== next;
-      const m = modes[next];
-      v.poster = m.poster; v.src = m.src; v.load();
-      $(".media", fig).classList.toggle("pixelated", next === "pong");   // Cube frames are renders, not pixel art
-      layout(); tracker.reset(); paint(0); fbar.refresh();
-      updatePlayback(v);
-    }
-    if (!mode) setMode("pong");
-    fig.addEventListener("click", e => { const b = e.target.closest("[data-hero]"); if (b) setMode(b.dataset.hero); });
-    v.addEventListener("click", () => toggleVideo(v, true));          // click the frames to pause or play; the floating bar has the button
-    layout(); paint(0);
-    observeVideo(v);
-  }
-
-  /* ------------------------------------------------------------ counterfactual rollout diagram */
   function initHybrid() {
     const host = $("#hybrid-diagram .viz"); if (!host) return;
     const T = 16, W = 760, H = 176, x0 = 140, cw = (W - x0 - 8) / T;
@@ -411,14 +334,13 @@
     text(s, W - 8, 160, "t →", { "text-anchor": "end", class: "mono", fill: C.mutedText });
   }
 
-  /* ------------------------------------------------------------ Recursive-phi live demo (toy game) */
   function initRecursiveDemo() {
     const host = $("#rdemo"); if (!host) return;
     const T = 1860, CAUSAL = [536, 1311], GAIN = 3, M = 1500, EPS = 1e-9;
     const box = $(".rdemo-svg", host), readout = $(".readout", host), playBtn = $('[data-act="play"]', host);
     let B = 2, rounds = [], shown = 0, timer = null, touched = false;
 
-    function shapleyBlocks(blocks) {      // exact block Shapley of the additive toy game, by enumeration
+    function shapleyBlocks(blocks) {
       const n = blocks.length, v = blocks.map(b => GAIN * CAUSAL.filter(c => c >= b[0] && c < b[1]).length);
       const phi = new Array(n).fill(0);
       const fact = [1]; for (let i = 1; i <= n; i++) fact[i] = fact[i - 1] * i;
@@ -510,7 +432,6 @@
     } else { shown = rounds.length; draw(); }
   }
 
-  /* ------------------------------------------------------------ generic frame player */
   function makePlayer(root, opts) {
     const state = { k: 0, playing: false, raf: 0, acc: 0, last: 0, hold: 0, dwelt: 0, userPaused: false };
     const dwellAt = k => (opts.dwell ? opts.dwell(k) : 0);
@@ -524,10 +445,10 @@
         state.hold += dt;
         if (state.hold > (opts.endHold || 1.4)) { state.hold = 0; set(0); }
       } else if (state.dwelt < dwellAt(state.k)) {
-        state.dwelt += dt;                                 // paused on an injection
+        state.dwelt += dt;
       } else {
         state.acc += dt * opts.fps;
-        while (state.acc >= 1 && state.k < opts.n - 1) {   // one step at a time, so a pause is never skipped
+        while (state.acc >= 1 && state.k < opts.n - 1) {
           state.acc -= 1; set(state.k + 1);
           if (dwellAt(state.k)) { state.acc = 0; break; }
         }
@@ -535,13 +456,13 @@
       state.raf = requestAnimationFrame(frame);
     }
     function play(on) {
-      if (on && state.playing) return;                     // one animation loop only
+      if (on && state.playing) return;
       state.playing = on;
       if (on) { state.last = 0; state.acc = 0; state.raf = requestAnimationFrame(frame); } else cancelAnimationFrame(state.raf);
       notify();
     }
     const userStop = () => { state.userPaused = true; play(false); };
-    const toggle = () => { play(!state.playing); state.userPaused = !state.playing; };   // the floating bar's button
+    const toggle = () => { play(!state.playing); state.userPaused = !state.playing; };
     if (io && !reduceMotion.matches) {
       new IntersectionObserver(es => {
         for (const x of es) {
@@ -554,10 +475,9 @@
     return { set, play, state, userStop, toggle, onChange: f => listeners.push(f) };
   }
 
-  /* keep the playhead visible when the timeline scrolls horizontally (phones) */
   function follow(scroller, px) {
     if (!scroller || scroller.scrollWidth <= scroller.clientWidth + 2) return;
-    if (!scroller.dataset.guarded) {                       // a user's own scroll wins for a few seconds
+    if (!scroller.dataset.guarded) {
       scroller.dataset.guarded = "1";
       const mark = () => { scroller.dataset.userAt = String(Date.now()); };
       for (const ev of ["touchstart", "wheel", "pointerdown"]) scroller.addEventListener(ev, mark, { passive: true });
@@ -567,7 +487,6 @@
     if (px < l + 24 || px > l + w - 24) scroller.scrollLeft = Math.max(0, px - w / 2);
   }
 
-  /* ------------------------------------------------------------ DIAMOND Pong case study */
   async function initPongCase(PR, LW) {
     const root = $("#pong-case"); if (!root || !PR || !LW) return;
     const s10 = (LW.pong.seeds || []).find(s => s.seed === 10);
@@ -590,7 +509,6 @@
     const imagined = (() => { for (let k = 0; k < N; k++) if (cum.free[k] !== (k ? cum.free[k - 1] : 0)) return k; return 66; })();
     const fe = s10.frame_err || [], le = s10.latent_err || [];
 
-    // laid out like the other case studies: the score so far, phi per step, then the two one-step prediction errors
     const W = 800, H = 336, x0 = 58, x1 = 790, aTop = 16, aBot = 92, pTop = 112, pBase = 164, eTop = 182, eBase = 228, lTop = 246, lBase = 292, axY = 310;
     const xs = lin(-0.5, N - 0.5, x0, x1), bw = (x1 - x0) / N, bx = k => xs(k - 0.5) + 0.5, bwid = Math.max(1, bw - 1);
     const s = svg(scroller, W, H, "Score so far in the real game, in DIAMOND's imagination and with the injected step, with phi, frame prediction error and latent prediction error per step below.", "group");
@@ -604,7 +522,6 @@
     el("path", { d: stepPath(cum.free), fill: "none", stroke: C.wm, "stroke-width": 2, "stroke-linejoin": "round" }, s);
     const injPath = el("path", { fill: "none", stroke: C.fix, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": "6 3" }, s);
 
-    // phi in the direction of the gap: sampled, so the bars have no scale in points
     const pm = Math.max(...g.map(Math.abs)) || 1, yp = lin(0, pm, pBase, pTop);
     text(s, 0, pTop + 10, "φ̂", { fill: C.ink2, "font-size": 14 });
     el("line", { x1: x0, x2: x1, y1: pBase, y2: pBase, stroke: C.axis }, s);
@@ -612,7 +529,7 @@
       if (v > 0) bar(s, bx(k), pBase, bwid, pBase - yp(v), 1, { fill: C.fix });
       else if (v < 0) bar(s, bx(k), pBase, bwid, -Math.min(10, pBase - yp(-v)), 1, { fill: C.neg });
     });
-    // one-step prediction errors from the real state: on frames ("pred error") and on latents
+
     const short = m => (m >= 10 ? String(Math.round(m)) : m >= 1 ? m.toFixed(1) : m.toPrecision(1));
     const errRow = (vals, top, base, lines) => {
       const m = Math.max(...vals) || 1, y = lin(0, m, base, top);
@@ -625,7 +542,7 @@
     };
     errRow(fe, eTop, eBase, ["pred", "error"]);
     errRow(le, lTop, lBase, ["latent", "error"]);
-    for (let k = 0; k < N; k++) {          // tooltips per step
+    for (let k = 0; k < N; k++) {
       const hb = el("rect", { x: xs(k - 0.5), y: pTop - 4, width: bw, height: lBase - pTop + 6, fill: "transparent", class: "tl-hit" }, s);
       hb.addEventListener("pointermove", e => tip(e, `step ${k}`, [
         { value: g[k] ? (g[k] > 0 ? "toward" : "against") : "0", label: "φ̂, relative to the gap", color: g[k] ? C.fix : null },
@@ -641,7 +558,7 @@
     const head = el("line", { y1: aTop - 8, y2: lBase + 2, stroke: C.ink, "stroke-width": 1.5, "pointer-events": "none" }, s);
 
     let player = null;
-    // pause and highlight only for steps phi picked, not the prediction-error rankers' picks
+
     const phiPicks = new Set((r10.inj || []).map(String));
     const isPhiInjection = k => phiPicks.has(inj) && k === +inj;
     function draw(k) {
@@ -663,7 +580,7 @@
       now: k => `t = ${k}`, end: () => `t = ${N - 1}`,
       marks: () => (phiPicks.has(inj) ? [[(+inj - 0.5) / (N - 1), (+inj + 0.5) / (N - 1)]] : []),
     });
-    // scrub anywhere on the chart, as on the others
+
     chartScrub(s, W, x0, x1, fr => player.set(Math.max(0, Math.min(N - 1, Math.round(fr * N - 0.5)))), playerHold(player));
     function setInj(t) {
       inj = t;
@@ -681,8 +598,6 @@
     follow(scroller, xs(55) / W * scroller.scrollWidth);
   }
 
-  /* ------------------------------------------------------------ LeWM Cube case study */
-  /* ------------------------------------------------------------ SuperMimic case study: a video in the player, with a synced timeline */
   const HUMANOID_CASES = {
     fall: {
       root: "#humanoid-case", yMax: 0.85,
@@ -714,7 +629,6 @@
     el("path", { d: pathOf(SM.cum.wm), fill: "none", stroke: C.wm, "stroke-width": 2, "stroke-linejoin": "round" }, s);
     const injPath = el("path", { fill: "none", stroke: C.fix, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": "6 3" }, s);
 
-    // phi in the direction of the gap: sampled estimates have no scale in return, so bars are relative to the largest
     const dir = Math.sign(SM.y.real - SM.y.wm) || 1, gd = SM.phi.map(p => p * dir);
     const pm = Math.max(...gd.map(Math.abs)) || 1, yp = lin(0, pm, pBase, pTop);
     const bw = xs(CS / HZ) - xs(0);
@@ -726,13 +640,13 @@
       else bar(s, bx, pBase, w, -Math.min(10, pBase - yp(-g)), 1, { fill: C.neg });
     });
     const em = Math.max(...SM.chunk_error_m) * 1e3 || 1, ye = lin(0, em, eBase, eTop);
-    text(s, 0, eTop + 26, "pred", { class: "mono", fill: C.ink2 });       // "pred error", over two lines to clear the bars
+    text(s, 0, eTop + 26, "pred", { class: "mono", fill: C.ink2 });
     text(s, 0, eTop + 40, "error", { class: "mono", fill: C.ink2 });
     text(s, x0 - 8, eTop + 8, `${Math.round(em)}`, { "text-anchor": "end", class: "mono", fill: C.mutedText });
     text(s, x0 - 8, eBase + 3, "0 mm", { "text-anchor": "end", class: "mono", fill: C.mutedText });
     el("line", { x1: x0, x2: x1, y1: eBase, y2: eBase, stroke: C.axis }, s);
     SM.chunk_error_m.forEach((e, c) => { if (e > 0) bar(s, xs(chunkSpan(c)[0]) + 0.5, eBase, Math.max(1, bw - 1), eBase - ye(e * 1e3), 1, { fill: C.base }); });
-    for (let c = 0; c < T; c++) {          // tooltips per chunk
+    for (let c = 0; c < T; c++) {
       const a = chunkSpan(c);
       const hb = el("rect", { x: xs(a[0]), y: pTop - 4, width: bw, height: eBase - pTop + 6, fill: "transparent", class: "tl-hit" }, s);
       hb.addEventListener("pointermove", e => tip(e, `${a[0].toFixed(2)}–${a[1].toFixed(2)} s`, [
@@ -762,7 +676,7 @@
     };
     let vb = null;
     const tracker = onVideoFrame(v, SM.fps, paint);
-    const seek = t => {                    // first video frame at or after this time
+    const seek = t => {
       const st = SM.video[inj].step, want = t * HZ;
       let f = st.findIndex(x => x >= want); if (f < 0) f = st.length - 1;
       if (v.readyState >= 1) seekTo(v, (f + 0.01) / SM.fps);
@@ -784,7 +698,7 @@
     }
     root.addEventListener("click", e => { const b = e.target.closest("[data-inj]"); if (b) setInj(b.dataset.inj, true); });
     v.addEventListener("click", () => toggleVideo(v, true));
-    // scrub anywhere on the chart, and with the bar floating over the video
+
     const hold = videoHold(v);
     chartScrub(s, W, x0, x1, fr => seek(fr * SEC), hold);
     vb = videoBar(barHost(v), v, {
@@ -792,11 +706,10 @@
       marked: f => inj === "fix" && SM.picks.fix.includes(Math.floor(stepOf(f) / CS)),
     });
     setInj("fix");
-    v.preload = "auto"; v.src = SM.video.fix.src; v.dataset.loaded = "1";   // near the viewport by now: load it, so that scrubbing works before playing
+    v.preload = "auto"; v.src = SM.video.fix.src; v.dataset.loaded = "1";
     observeVideo(v);
   }
 
-  /* ------------------------------------------------------------ driving case study: Alpamayo at a red light, NuRec as the real world, OmniDreams as the model */
   function initDrivingCase(DR) {
     const root = $("#driving-case"); if (!root || !DR) return;
     const v = $("video", root), scroller = $(".tl-svg", root), injLabel = $("[data-injlabel]", root);
@@ -823,8 +736,6 @@
     el("path", { d: pathOf(DR.metres.wm), fill: "none", stroke: C.wm, "stroke-width": 2, "stroke-linejoin": "round" }, s);
     const injPath = el("path", { fill: "none", stroke: C.fix, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": "6 3" }, s);
 
-    // exact phi, in metres: how much each chunk being imagined adds to the creep, averaged over the seeds
-    // the drive shown is debugged with its own phi and prediction error when the data says so (rank "seed"), else the means over seeds
     const own = DR.rank === "seed";
     const PHI = own ? DR.phi_seed : DR.phi, ERR = own ? DR.errors_seed : DR.errors, ALONE = own ? DR.alone_seed : DR.alone, ONE = own ? DR.one_real_seed : DR.one_real;
     const pm = Math.max(...PHI.map(Math.abs)) || 1, yp = lin(0, pm, pBase, pTop);
@@ -852,7 +763,7 @@
     }
     for (let t = 0; t <= SEC; t++) text(s, xs(t), axY + 4, String(t), { "text-anchor": "middle", class: "mono", fill: C.mutedText });
     text(s, x1, axY + 22, "seconds", { "text-anchor": "end", class: "mono", fill: C.mutedText });
-    const greenAt = DR.green_from ?? DR.red_until ?? SEC;  // NuRec's light is green from here (its red fades from red_until), as the decision colours
+    const greenAt = DR.green_from ?? DR.red_until ?? SEC;
     if (greenAt < SEC) {
       el("line", { x1: xs(greenAt), x2: xs(greenAt), y1: aTop - 4, y2: eBase, stroke: C.real, "stroke-dasharray": "3 3" }, s);
       text(s, xs(W0) + 8, aTop + 4, "NuRec's light is red", { class: "mono", fill: C.ink2 });
@@ -896,7 +807,7 @@
     }
     root.addEventListener("click", e => { const b = e.target.closest("[data-inj]"); if (b) setInj(b.dataset.inj, true); });
     v.addEventListener("click", () => toggleVideo(v, true));
-    // scrub anywhere on the chart, and with the bar floating over the video
+
     const hold = videoHold(v);
     chartScrub(s, W, x0, x1, fr => seek(fr * SEC), hold);
     vb = videoBar(barHost(v), v, {
@@ -904,7 +815,7 @@
       marked: f => inj === "fix" && DR.picks.fix.some(c => { const [a, b] = span(c); return timeOf(f) >= a && timeOf(f) < b; }),
     });
     setInj("fix");
-    v.defaultPlaybackRate = v.playbackRate = 0.6;   // slower, so each decision's text can be read; a src swap keeps the default rate
+    v.defaultPlaybackRate = v.playbackRate = 0.6;
     v.preload = "auto"; v.src = DR.video.fix.src; v.dataset.loaded = "1";
     observeVideo(v);
   }
@@ -930,7 +841,7 @@
     const W = 800, H = 312, x0 = 50, x1 = 700, cTop = 16, cBot = 124, pTop = 150, pBase = 200, eTop = 218, eBase = 262, axY = 282;
     const xs = lin(0, (NB - 1) * BS, x0, x1);
     const s = svg(scroller, W, H, "Goal cost per step for the real rollout, LeWM's imagination and LeWM with one injected block, with exact phi and latent prediction error per block below.", "group");
-    const lerr = ep && ep.err;                                // latent prediction error per block, from the real state
+    const lerr = ep && ep.err;
     const all = [].concat(cc.real || [], cc.wm || [], cc.fix || [], cc.pe || []).filter(Number.isFinite);
     const cmax = Math.max(450, ...all);
     const yc = lin(0, cmax, cBot, cTop);
@@ -955,7 +866,7 @@
     text(s, 0, pTop + 8, "φ", { fill: C.ink2, "font-size": 14 });
     el("line", { x1: x0, x2: x1, y1: pBase, y2: pBase, stroke: C.axis }, s);
     const injBand = el("rect", { y: cTop - 4, height: eBase - cTop + 6, fill: C.fix, "fill-opacity": 0.08 }, s);
-    if (lerr) {                                               // the latent error row, as in the other case studies
+    if (lerr) {
       const em = Math.max(...lerr) || 1, ye = lin(0, em, eBase, eTop);
       text(s, 0, eTop + 22, "latent", { class: "mono", fill: C.ink2 });
       text(s, 0, eTop + 36, "error", { class: "mono", fill: C.ink2 });
@@ -965,8 +876,8 @@
       lerr.forEach((e, b) => bar(s, xs(b * BS) + 3, eBase, xs(BS) - xs(0) - 6, eBase - ye(e), 3, { fill: C.base }));
     }
     if (phi) {
-      const gap = (E.real_cost ?? ep.real_cost) - (E.wm_cost ?? ep.wm_free);   // > 0: real cost above prediction
-      const gdir = phi.map(p => -p * Math.sign(gap || 1));                      // phi is in return units (= −cost)
+      const gap = (E.real_cost ?? ep.real_cost) - (E.wm_cost ?? ep.wm_free);
+      const gdir = phi.map(p => -p * Math.sign(gap || 1));
       const pm = Math.max(...gdir.map(Math.abs)) || 1, yp = lin(0, pm, pBase, pTop);
       gdir.forEach((v, b) => {
         const bx = xs(b * BS) + 3, w = xs(BS) - xs(0) - 6;
@@ -983,7 +894,6 @@
     text(s, x1, axY + 22, "env step", { "text-anchor": "end", class: "mono", fill: C.mutedText });
     const head = el("line", { y1: cTop - 6, y2: eBase + 2, stroke: C.ink, "stroke-width": 1.5, "pointer-events": "none" }, s);
 
-    // pause and highlight only for the block phi picked, not the prediction-error ranker's pick
     const isPhiInjection = k => inj === "fix" && k === Math.round(injStep.fix / BS);
     function draw(k) {
       for (const key of ["real", "wm"]) if (imgs[key] && cv[key]) cv[key].drawImage(imgs[key], k * IMG, 0, IMG, IMG, 0, 0, IMG, IMG);
@@ -994,11 +904,11 @@
       head.setAttribute("x1", xs(k * BS)); head.setAttribute("x2", xs(k * BS));
       follow(scroller, xs(k * BS) / W * scroller.scrollWidth);
     }
-    // the hero's Cube video's pace: a block every hold_per_block frames, phi's block held inj_hold frames longer, the last frame final_hold
+
     const VT = Object.assign({ fps: 24, hold_per_block: 14, inj_hold: 30, final_hold: 36 }, CR.video_timing);
     const player = makePlayer(root, { n: NB, fps: VT.fps / VT.hold_per_block, draw, endHold: VT.final_hold / VT.fps,
                                       dwell: k => (isPhiInjection(k) ? VT.inj_hold / VT.fps : 0) });
-    // scrub anywhere on the chart, and with the bar floating over the frames
+
     chartScrub(s, W, x0, x1, fr => player.set(Math.round(fr * (NB - 1))), playerHold(player));
     const fixK = Math.round(injStep.fix / BS);
     const pbar = playerBar($(".screens", root), player, NB, {
@@ -1011,7 +921,7 @@
       injLabel.innerHTML = which === "fix" ? FIX_BY.exact : FIX_BY.error;
       const arr = cc[which];
       if (arr) {
-        // the injected rollout equals LeWM's own until the injected step; draw it from that branch point
+
         const from = Math.max(0, Math.min(NB - 1, Math.round(injStep[which] / BS)));
         injPath.setAttribute("d", dPath(arr, from));
         branch.setAttribute("cx", xs(from * BS)); branch.setAttribute("cy", yc(arr[from]));
@@ -1026,7 +936,6 @@
     player.set(0);
   }
 
-  /* ------------------------------------------------------------ gap-growth chart */
   function initGapChart(LW) {
     const card = $("#gap-chart"); if (!card || !LW) return;
     const G = LW.pong.gap48;
@@ -1075,7 +984,6 @@
     }
   }
 
-  /* ------------------------------------------------------------ long-horizon video */
   function initLong(PL) {
     const v = $("#long-video"); if (!v || !PL) return;
     observeVideo(v);
@@ -1106,7 +1014,6 @@
     });
   }
 
-  /* ------------------------------------------------------------ galleries */
   function railNav(rail) {
     const wrap = rail.closest(".rail-wrap");
     const prev = $('[data-rail="prev"]', wrap), next = $('[data-rail="next"]', wrap);
@@ -1115,9 +1022,9 @@
     next.addEventListener("click", () => rail.scrollBy({ left: step(), behavior: reduceMotion.matches ? "auto" : "smooth" }));
     const upd = () => { prev.disabled = rail.scrollLeft <= 8; next.disabled = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 8; };
     rail.addEventListener("scroll", upd, { passive: true }); window.addEventListener("resize", upd); setTimeout(upd, 300);
-    const fold = rail.closest("details");                  // a closed fold has no width, so measure again on opening
+    const fold = rail.closest("details");
     if (fold) fold.addEventListener("toggle", upd);
-    // posters load only when the rail approaches the viewport
+
     whenNear(rail, () => { for (const v of $$("video[data-poster]", rail)) { v.poster = v.dataset.poster; v.removeAttribute("data-poster"); } }, "600px 0px");
   }
   function card(cls, videoSrc, poster, labels, title, score, desc, chips, aria) {
@@ -1178,7 +1085,7 @@
       wrap.appendChild(t);
     }
   }
-  // ids "x{b}.{i}" are extra planner rollouts: batch b, environment i
+
   const cubeName = idx => { const m = /^x(\d+)\.(\d+)$/.exec(idx); return m ? `extra batch ${m[1]} · env ${m[2]}` : `episode ${idx}`; };
   function initCubeRail(CR, LW) {
     const rail = $("#cube-rail"); if (!rail || !CR) return;
@@ -1196,9 +1103,8 @@
     railNav(rail);
   }
 
-  /* ------------------------------------------------------------ injections-needed dot plots */
   function dotPlot(card, rows, xmax, unit, geo) {
-    if (!card) return;   // without its card, $(".viz", null) would find the first .viz on the page
+    if (!card) return;
     const g0 =Object.assign({ rowH: 66, r: 4.4, dy: 9 }, geo || {});
     const W = 560, rowH = g0.rowH, top = 10, x0 = 118, x1 = 540, H = top + rows.length * rowH + 42;
     const s = svg($(".viz", card), W, H, `Dot plot, one dot per episode: ${rows.map(r => `${r.name} ${r.mean.toFixed(1)} ± ${r.sd.toFixed(1)}`).join("; ")} ${unit}.`);
@@ -1240,7 +1146,6 @@
     dotPlot($("#inj-cube"), cr, 10, "blocks injected", { rowH: 132, r: 3.3, dy: 7.2 });
   }
 
-  /* ------------------------------------------------------------ Atari sim-to-sim charts (paper Table 1) */
   function initAtari() {
     const L = [100, 300, 500, 1000, 3000];
     const series = [
@@ -1251,7 +1156,7 @@
     ];
     const draw = (card, key, ylog) => {
       if (!card) return;
-      const W = 360, H = 232, x0 = 44, x1 = 268, y0 = 188, y1 = 12;   // drawn for half the column: the two charts sit side by side
+      const W = 360, H = 232, x0 = 44, x1 = 268, y0 = 188, y1 = 12;
       const s = svg($(".viz", card), W, H, key === "gap" ? "Transfer gap explained versus trajectory length: Recursive-phi 100% at every length; Flat-phi falls to 10% at L=500 and 0 after; SHAP 20% at L=300 and 0 after; LIME 0 everywhere." : "Rollouts needed versus trajectory length, log scale: Recursive-phi 28 to 156; Flat-phi 750 and 4200 then over the cap; SHAP 1020 then over the cap; LIME never within the cap.");
       const xi = lin(0, L.length - 1, x0, x1);
       const y = ylog ? log(10, 10000, y0, y1) : lin(0, 100, y0, y1);
@@ -1281,7 +1186,6 @@
     draw($("#atari-cost"), "cost", true);
   }
 
-  /* ------------------------------------------------------------ misc */
   function initMisc() {
     for (const b of $$("[data-copy]")) b.addEventListener("click", async () => {
       const code = document.getElementById(b.dataset.copy);
@@ -1294,7 +1198,7 @@
       b.textContent = t.hidden ? "Show as table" : "Hide table"; b.setAttribute("aria-expanded", String(!t.hidden));
     });
     for (const a of $$('a[aria-disabled="true"]')) a.addEventListener("click", e => e.preventDefault());
-    // 4.1's full episode gets the floating bar too, in video time: its caption points at 0:30 and 1:05
+
     const ep = $("#episode-video");
     if (ep) {
       const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -1304,9 +1208,10 @@
     for (const v of $$("video[data-autoplay-visible]")) { observeVideo(v); if (!v.closest("#hero") && v.id !== "long-video") v.addEventListener("click", () => toggleVideo(v, true)); }
   }
 
-  /* ------------------------------------------------------------ boot */
   async function boot() {
     renderMath();
+    initBanner();
+    initHeroTeaser();
     initMisc();
     initHybrid();
     initRecursiveDemo();
@@ -1321,7 +1226,6 @@
       getJSON("assets/data/driving_case.json").catch(() => null),
     ]);
     const safe = (f, ...a) => { try { const r = f(...a); if (r && r.catch) r.catch(e => console.error(f.name, e)); } catch (e) { console.error(f.name, e); } };
-    safe(initHero, PR, CR, SM, DR);
     whenNear($("#pong-case"), () => safe(initPongCase, PR, LW));
     whenNear($("#cube-case"), () => safe(initCubeCase, CR, LW));
     whenNear($("#humanoid-case"), () => safe(initHumanoidCase, SM, HUMANOID_CASES.fall));
