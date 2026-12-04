@@ -6,7 +6,7 @@ type: pub
 confl: "NeurIPS 2026"
 paperlink: https://neurips.cc/virtual/2026/loc/atlanta/poster/155458
 projectlink: /debugwm/
-video: https://recorder-v3.slideslive.com/?share=115356&s=b391c67e-4d2c-4918-8010-9e52883c1940
+video: https://www.youtube.com/watch?v=f1QnC02dDwk
 posterlink: https://neurips.cc/media/PosterPDFs/NeurIPS%202026/155458.png?t=1794637981.3780007
 # https://openreview.net/forum?id=5SUeNVcFWj#discussion
 clink: https://nips.cc/
